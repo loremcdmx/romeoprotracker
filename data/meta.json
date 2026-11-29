@@ -5899,7 +5899,7 @@
     },
     {
       "id": "8335417",
-      "date": "27 ноября, 04:17",
+      "date": "27 ноября, 03:17",
       "timestamp": 1795749432,
       "brBefore": 647773,
       "brAfter": 638693,
@@ -5926,7 +5926,7 @@
     }
   ],
   "totalTournaments": 46601,
-  "lastScrapeRun": "2026-11-29T00:08:41.003Z",
-  "postsChangedAt": "2026-11-29T00:08:41.046Z",
-  "postsHash": "d1e4152e8808c796ed078782130955665ac46d9b"
+  "lastScrapeRun": "2026-11-29T00:47:02.251Z",
+  "postsChangedAt": "2026-11-29T00:47:02.298Z",
+  "postsHash": "5993caf63e61ad26cccfa552e49e2da270ba4700"
 }
