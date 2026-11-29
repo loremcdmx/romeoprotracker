@@ -186326,7 +186326,7 @@
     "date": "28 ноября, 12:58",
     "timestamp": 1795867105,
     "text": "[QUOTE]almagro|almagro @ 28.11.26\nчеловек имеющий развитый интелект[/QUOTE]А покеристы тут причем?",
-    "likes": 40,
+    "likes": 41,
     "images": [],
     "videos": [],
     "brBefore": null,
@@ -186580,7 +186580,7 @@
     "date": "29 ноября, 05:05",
     "timestamp": 1795925129,
     "text": "Day 218:",
-    "likes": 2,
+    "likes": 3,
     "images": [
       "https://static-forum.gipsyteam.ru/monthly_11_2026/post-6195-17959251239303_thumb.webp"
     ],
@@ -186605,5 +186605,23 @@
         "lux": 0
       }
     }
+  },
+  {
+    "id": "8336250",
+    "author": "Kazimir17",
+    "avatar": "https://forum.gipsyteam.com/img/imguser.png",
+    "rating": 4690,
+    "msgCount": 3303,
+    "regData": "15 лет на сайте",
+    "date": "29 ноября, 05:32",
+    "timestamp": 1795926766,
+    "text": "Не огорчайтесь, сегодня ночью выиграл другой человек )",
+    "likes": 0,
+    "images": [],
+    "videos": [],
+    "brBefore": null,
+    "brAfter": null,
+    "sessionResult": null,
+    "url": "https://forum.gipsyteam.ru/index.php?viewtopic=181676&view=findpost&p=8336250"
   }
 ]
