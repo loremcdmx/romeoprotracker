@@ -186580,7 +186580,7 @@
     "date": "29 ноября, 05:05",
     "timestamp": 1795925129,
     "text": "Day 218:",
-    "likes": 46,
+    "likes": 47,
     "images": [
       "https://static-forum.gipsyteam.ru/monthly_11_2026/post-6195-17959251239303_thumb.webp"
     ],
@@ -186742,7 +186742,7 @@
     "date": "30 ноября, 02:55",
     "timestamp": 1796003758,
     "text": "Day 219:",
-    "likes": 58,
+    "likes": 59,
     "images": [
       "https://static-forum.gipsyteam.ru/monthly_11_2026/post-6195-17960037496b03_thumb.webp"
     ],
@@ -186925,7 +186925,7 @@
     "regData": "14 лет на сайте",
     "date": "30 ноября, 19:22",
     "timestamp": 1796062973,
-    "text": "pokerpain, да вроде это не скам. Если минималка 810.",
+    "text": "pokerpain, да вроде это не скам.  Или как там расчет идет?",
     "likes": 0,
     "images": [],
     "videos": [],
@@ -186933,5 +186933,43 @@
     "brAfter": null,
     "sessionResult": null,
     "url": "https://forum.gipsyteam.ru/index.php?viewtopic=181676&view=findpost&p=8336875"
+  },
+  {
+    "id": "8336877",
+    "author": "Yunus",
+    "avatar": "https://www.gipsyteam.ru/upload/Avatar/default/1/0/1/1/101177.jpg",
+    "rating": 5426,
+    "msgCount": 653,
+    "regData": "16 лет на сайте",
+    "date": "30 ноября, 19:26",
+    "timestamp": 1796063202,
+    "text": "А сколько он долей продай на него?",
+    "likes": 0,
+    "images": [],
+    "videos": [],
+    "brBefore": null,
+    "brAfter": null,
+    "sessionResult": null,
+    "url": "https://forum.gipsyteam.ru/index.php?viewtopic=181676&view=findpost&p=8336877"
+  },
+  {
+    "id": "8336878",
+    "author": "шашист",
+    "avatar": "https://www.gipsyteam.ru/upload/Avatar/default/1/0/5/6/105653.jpg",
+    "rating": 12745,
+    "msgCount": 5962,
+    "regData": "14 лет на сайте",
+    "date": "30 ноября, 19:28",
+    "timestamp": 1796063289,
+    "text": "Yunus,",
+    "likes": 0,
+    "images": [
+      "https://static-forum.gipsyteam.ru/monthly_11_2026/post-22652-1796063284341a.png"
+    ],
+    "videos": [],
+    "brBefore": null,
+    "brAfter": null,
+    "sessionResult": null,
+    "url": "https://forum.gipsyteam.ru/index.php?viewtopic=181676&view=findpost&p=8336878"
   }
 ]
