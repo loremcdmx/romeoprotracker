@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 1.14.31 — 2026-12-04
+
+- Fast page load: added a compact `posts.recent.json` bootstrap/delta slice (~41 KB Brotli / ~50 KB gzip — latest 250 posts + sidebar top posts + author count) preloaded alongside `meta.json` in `index.html`, so cold visits render the full dashboard, charts, sidebar and page 1 immediately while hydrating the full 9,800+ post archive in the background.
+- Stale-while-revalidate & delta updates: returning visitors with a stale IndexedDB/localStorage cache now render immediately (~200 ms instead of waiting ~5 s behind a loading spinner) and revalidate silently in the background; when GitHub raw is ahead within the 250-post recent window, both cold hydration and background refreshes delta-merge the ~50 KB gzipped `posts.recent.json` onto the base archive instead of downloading the 6.3 MB uncompressed `raw.githubusercontent.com/posts.min.json`.
+- Eliminated the 1,400 ms `SOURCE_SETTLE_MS` cold-load wait when an `onFresher` listener is attached; localized above-the-fold GT topbar icon (`public/gt-icon.png`) and Hero avatar (`public/romeo-avatar.jpg`) with static cache headers in `vercel.json`; added `loading="lazy" decoding="async"` on post avatars and images; replaced linear BR timestamp scans and multi-pass filter/sort loops in `usePostsData` and `App.jsx` with binary search and single-pass scans.
+
 ## 1.14.30 — 2026-11-23
 
 - Caching & loading: moved multi-MB dataset caching to IndexedDB (`rpt_cache_db`) when available so Safari/Firefox (5 MiB `localStorage` limit) and Chrome (~10 MiB origin quota) no longer silently drop the cache or freeze on synchronous `JSON.stringify`; cleared stale `localStorage` entries after IndexedDB persistence and wiped IndexedDB on ErrorBoundary reset. Restricted `posts.json` fallback to HTTP 404, fixed `fetchJson` timeout race / abort-listener leak, preserved background fresher-source delivery when cache wins, and added `/data/meta.json` preload.

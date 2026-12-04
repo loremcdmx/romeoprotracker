@@ -5,46 +5,65 @@ import { dedupBrHistory, ROMEO_RE } from '../utils.js'
 const POLL_INTERVAL_MS = 2 * 60 * 1000
 const BR_MATCH_WINDOW_SEC = 2 * 60 * 60
 
+function findNearestBrEntry(brByTs, ts) {
+  let lo = 0
+  let hi = brByTs.length - 1
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1
+    if ((brByTs[mid].timestamp || 0) < ts) lo = mid + 1
+    else hi = mid
+  }
+  let best = brByTs[lo]
+  let bestDiff = Math.abs((best.timestamp || 0) - ts)
+  if (lo > 0) {
+    const prev = brByTs[lo - 1]
+    const prevDiff = Math.abs((prev.timestamp || 0) - ts)
+    if (prevDiff < bestDiff) {
+      best = prev
+      bestDiff = prevDiff
+    }
+  }
+  return bestDiff < BR_MATCH_WINDOW_SEC ? best : null
+}
+
 function enrichPosts(posts, meta) {
   if (meta?.brHistory?.length) {
     meta.brHistory = dedupBrHistory(meta.brHistory)
   }
 
   const brHistory = meta?.brHistory
-  if (!brHistory?.length) return
+  if (!brHistory?.length || !posts?.length) return
 
-  const brById = new Map(brHistory.filter((entry) => entry.id).map((entry) => [entry.id, entry]))
+  const brById = new Map()
+  for (let i = 0; i < brHistory.length; i++) {
+    const entry = brHistory[i]
+    if (entry.id) brById.set(entry.id, entry)
+  }
   const brByTs = [...brHistory].sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0))
 
-  posts?.forEach((post) => {
-    if (!ROMEO_RE.test(post.author) || post.brAfter != null) return
+  for (let i = 0; i < posts.length; i++) {
+    const post = posts[i]
+    if (!ROMEO_RE.test(post.author) || post.brAfter != null) continue
 
     const byId = brById.get(post.id)
     if (byId) {
       post.brAfter = byId.brAfter
-      return
+      continue
     }
 
-    if (!post.timestamp) return
+    if (!post.timestamp) continue
 
-    let best = null
-    let bestDiff = Infinity
-    for (const entry of brByTs) {
-      const diff = Math.abs((entry.timestamp || 0) - post.timestamp)
-      if (diff < bestDiff) {
-        best = entry
-        bestDiff = diff
-      }
-    }
-
-    if (best && bestDiff < BR_MATCH_WINDOW_SEC) {
+    const best = findNearestBrEntry(brByTs, post.timestamp)
+    if (best) {
       post.brAfter = best.brAfter
     }
-  })
+  }
 }
 
 export function usePostsData() {
   const knownIdsRef = useRef(null)
+  const wasPartialRef = useRef(false)
+  const partialMaxTsRef = useRef(0)
   const latestPostsRef = useRef([])
   const latestMetaRef = useRef(null)
   // Mirror of `error` so no-op polls never call setError(null) on an already
@@ -54,6 +73,8 @@ export function usePostsData() {
   const [posts, setPosts] = useState([])
   const [meta, setMeta] = useState(null)
   const [loading, setLoading] = useState(true)
+  const [isPartial, setIsPartial] = useState(false)
+  const [totalAuthors, setTotalAuthors] = useState(null)
   const [error, setError] = useState(null)
   const [newPostIds, setNewPostIds] = useState([])
 
@@ -61,13 +82,13 @@ export function usePostsData() {
   // fresher source of the first load, so both behave the same: unseen posts
   // are tracked, nothing flashes and `loading` is not touched.
   const applyPayload = useCallback((payload, { silent }) => {
-    const { posts: nextPosts = [], meta: nextMeta = {} } = payload
+    const { posts: nextPosts = [], meta: nextMeta = {}, partial = false, totalAuthors: nextTotalAuthors = null } = payload
 
     // Storage preserves these references only for the same cached payload.
     // Timestamp/count signatures alone miss bankroll-history corrections
     // that the storage freshness rules already know how to detect.
     const samePosts = nextPosts === latestPostsRef.current
-    if (silent && knownIdsRef.current && samePosts && nextMeta === latestMetaRef.current) {
+    if (silent && knownIdsRef.current && samePosts && nextMeta === latestMetaRef.current && Boolean(partial) === wasPartialRef.current) {
       if (errorRef.current) { errorRef.current = null; setError(null) }
       return { posts: latestPostsRef.current, meta: latestMetaRef.current }
     }
@@ -75,7 +96,44 @@ export function usePostsData() {
       enrichPosts(nextPosts, nextMeta)
     }
 
-    if (knownIdsRef.current) {
+    if (partial) {
+      wasPartialRef.current = true
+      let maxTs = 0
+      for (let i = 0; i < nextPosts.length; i++) {
+        const ts = nextPosts[i].timestamp || 0
+        if (ts > maxTs) maxTs = ts
+      }
+      partialMaxTsRef.current = maxTs
+      knownIdsRef.current = new Set(nextPosts.map((post) => post.id))
+      setIsPartial(true)
+      setTotalAuthors(Number.isFinite(nextTotalAuthors) ? nextTotalAuthors : null)
+    } else if (wasPartialRef.current) {
+      // Full archive hydration over an initial progressive recent-posts
+      // bootstrap: older historical posts hydrate silently, while any post
+      // genuinely newer than the bootstrap watermark still surfaces as unseen.
+      const watermark = partialMaxTsRef.current
+      const freshIds = []
+      const nextKnown = new Set()
+      for (let i = 0; i < nextPosts.length; i++) {
+        const post = nextPosts[i]
+        if (!knownIdsRef.current.has(post.id) && (post.timestamp || 0) > watermark) {
+          freshIds.push(post.id)
+        } else {
+          nextKnown.add(post.id)
+        }
+      }
+      knownIdsRef.current = nextKnown
+      wasPartialRef.current = false
+      partialMaxTsRef.current = 0
+      setIsPartial(false)
+      setTotalAuthors(null)
+      if (freshIds.length) {
+        setNewPostIds((prev) => {
+          if (prev.length === freshIds.length && prev.every((id, i) => id === freshIds[i])) return prev
+          return freshIds
+        })
+      }
+    } else if (knownIdsRef.current) {
       if (!samePosts) {
         const freshIds = nextPosts
           .filter((post) => !knownIdsRef.current.has(post.id))
@@ -109,16 +167,21 @@ export function usePostsData() {
   }, [applyPayload])
 
   const loadData = useCallback(async ({ silent = false } = {}) => {
+    const isInitialLoad = !silent && latestMetaRef.current == null
     if (!silent) {
       if (errorRef.current) { errorRef.current = null; setError(null) }
       // Retry from the error screen: nothing is loaded yet, so show the
       // loading state. Without it the page falls through to the dashboard with
       // no data (BR 0, "run the scraper") until the request finishes.
-      if (latestMetaRef.current == null) setLoading(true)
+      if (isInitialLoad) setLoading(true)
     }
 
     try {
-      const payload = await fetchPublicData({ onFresher })
+      const payload = await fetchPublicData({
+        onFresher,
+        staleWhileRevalidate: isInitialLoad,
+        progressive: isInitialLoad,
+      })
       if (!mountedRef.current) return { posts: latestPostsRef.current, meta: latestMetaRef.current }
       const applied = applyPayload(payload, { silent })
       if (lateRef.current) {
@@ -193,6 +256,8 @@ export function usePostsData() {
     posts,
     meta,
     loading,
+    isPartial,
+    totalAuthors,
     error,
     newPostIds,
     refresh: loadData,

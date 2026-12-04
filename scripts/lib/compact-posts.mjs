@@ -1,0 +1,142 @@
+// Compact post serialization shared between scripts/scrape.mjs and
+// scripts/sync-static-data.mjs. Keep the compact schema in sync with
+// src/storage.js expandPosts() and mergeRecentIntoCompact().
+
+export const RECENT_TAIL_COUNT = 250
+const TOP_PER_WINDOW = 12
+
+function createInterner() {
+  const map = new Map()
+  const intern = (value) => {
+    let idx = map.get(value)
+    if (idx === undefined) {
+      idx = map.size
+      map.set(value, idx)
+    }
+    return idx
+  }
+  return { map, intern }
+}
+
+function toCompactPost(p, internAuthor, internAvatar, internRegData) {
+  const o = {
+    i: p.id,
+    a: p.author != null ? internAuthor(p.author) : '',
+    t: p.timestamp,
+  }
+  if (p.likes) o.l = p.likes
+  if (p.text) o.x = p.text
+  if (p.avatar) o.v = internAvatar(p.avatar)
+  if (p.rating != null) o.r = p.rating
+  if (p.msgCount) o.m = p.msgCount
+  if (p.regData) o.g = internRegData(p.regData)
+  if (p.images?.length) o.p = p.images
+  if (p.videos?.length) o.vd = p.videos
+  if (p.brAfter != null) o.ba = p.brAfter
+  if (p.brBefore != null) o.bb = p.brBefore
+  if (p.sessionResult != null) o.sr = p.sessionResult
+  if (p.rooms) o.rm = p.rooms
+  if (p.translations?.en) o.te = p.translations.en
+  if (p.translations?.es) o.ts = p.translations.es
+  return o
+}
+
+export function buildCompactPosts(merged) {
+  const avatars = createInterner()
+  const authors = createInterner()
+  const regData = createInterner()
+  const compactPosts = merged.map((p) =>
+    toCompactPost(p, authors.intern, avatars.intern, regData.intern)
+  )
+  return {
+    avatars: [...avatars.map.keys()],
+    authors: [...authors.map.keys()],
+    regData: [...regData.map.keys()],
+    posts: compactPosts,
+  }
+}
+
+function collectTopExtras(compactPosts, tailIds, limit = TOP_PER_WINDOW) {
+  let maxTs = 0
+  for (let i = 0; i < compactPosts.length; i++) {
+    const ts = compactPosts[i].t || 0
+    if (ts > maxTs) maxTs = ts
+  }
+  const cutoffs = [0, maxTs - 2592000, maxTs - 604800, maxTs - 86400]
+  const byLikes = compactPosts
+    .filter((p) => (p.l || 0) >= 1)
+    .sort((a, b) => (b.l || 0) - (a.l || 0))
+
+  const seen = new Set(tailIds)
+  const extras = []
+  for (const cutoff of cutoffs) {
+    let picked = 0
+    for (let i = 0; i < byLikes.length && picked < limit; i++) {
+      const p = byLikes[i]
+      if ((p.t || 0) < cutoff) continue
+      picked++
+      if (!seen.has(p.i)) {
+        seen.add(p.i)
+        extras.push(p)
+      }
+    }
+  }
+  return extras
+}
+
+function reindexCompactPost(p, src, internAuthor, internAvatar, internRegData) {
+  const o = { ...p }
+  if (typeof p.a === 'number' && Array.isArray(src.authors)) {
+    const author = src.authors[p.a]
+    o.a = author != null ? internAuthor(author) : ''
+  }
+  if (p.v != null && Array.isArray(src.avatars)) {
+    const avatar = src.avatars[p.v]
+    if (avatar != null) o.v = internAvatar(avatar)
+    else delete o.v
+  }
+  if (typeof p.g === 'number' && Array.isArray(src.regData)) {
+    const reg = src.regData[p.g]
+    if (reg != null) o.g = internRegData(reg)
+    else delete o.g
+  }
+  return o
+}
+
+export function buildRecentFromCompact(compactData, { tailCount = RECENT_TAIL_COUNT } = {}) {
+  const allPosts = Array.isArray(compactData?.posts) ? compactData.posts : []
+  const authorSet = new Set()
+  const srcAuthors = Array.isArray(compactData?.authors) ? compactData.authors : null
+  for (let i = 0; i < allPosts.length; i++) {
+    const rawAuthor = typeof allPosts[i].a === 'number' && srcAuthors ? srcAuthors[allPosts[i].a] : allPosts[i].a
+    const trimmed = String(rawAuthor || '').trim()
+    if (trimmed) authorSet.add(trimmed.toLowerCase())
+  }
+
+  const tail = allPosts.slice(-tailCount)
+  const tailIds = new Set(tail.map((p) => p.i))
+  const topExtras = collectTopExtras(allPosts, tailIds)
+
+  const avatars = createInterner()
+  const authors = createInterner()
+  const regData = createInterner()
+
+  const recentPosts = tail.map((p) =>
+    reindexCompactPost(p, compactData, authors.intern, avatars.intern, regData.intern)
+  )
+  const topPosts = topExtras.map((p) =>
+    reindexCompactPost(p, compactData, authors.intern, avatars.intern, regData.intern)
+  )
+
+  return {
+    version: 1,
+    totalPosts: allPosts.length,
+    totalAuthors: authorSet.size,
+    tailStartId: recentPosts.length ? recentPosts[0].i : null,
+    avatars: [...avatars.map.keys()],
+    authors: [...authors.map.keys()],
+    regData: [...regData.map.keys()],
+    posts: recentPosts,
+    topPosts,
+  }
+}

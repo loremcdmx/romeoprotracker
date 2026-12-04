@@ -32,6 +32,7 @@ import { isPersistentApiError, isPostSpecificApiError, persistentApiWarning, val
 import { planPrune, pruneLimit } from './lib/prune.mjs'
 import { needsTranslation, translatePost } from './lib/translation.mjs'
 import { parseScrapeOptions } from './lib/scrape-options.mjs'
+import { buildCompactPosts, buildRecentFromCompact } from './lib/compact-posts.mjs'
 
 const FORUM_URL = 'https://forum.gipsyteam.ru/index.php?viewtopic=181676'
 const ROMEO_RE  = ROMEO_AUTHOR_RE   // exact account match, shared with the client
@@ -78,8 +79,11 @@ async function persistScrapeOutputs({
   }
 
   await writeJson('data/posts.json', posts)
+  if (writeCompact) {
+    const recentCount = await writeCompactPosts(posts)
+    if (meta) meta.recentCount = recentCount
+  }
   if (meta) await writeJson('data/meta.json', meta)
-  if (writeCompact) await writeCompactPosts(posts)
 
   if (NO_PUSH) {
     console.log(`📝 Local-only mode: updated ${filesLabel}, skipped git pull / commit / push`)
@@ -588,43 +592,13 @@ async function extractBrFromImages(post, lastBrHistory) {
 // Added: te (translation en), ts (translation es).
 
 async function writeCompactPosts(merged) {
-  const avatarMap = new Map()
-  const authorMap = new Map()
-  const regDataMap = new Map()
-  const intern = (map, value) => {
-    let idx = map.get(value)
-    if (idx === undefined) { idx = map.size; map.set(value, idx) }
-    return idx
-  }
-  const compactPosts = merged.map(p => {
-    const o = {
-      i: p.id,
-      a: p.author != null ? intern(authorMap, p.author) : '',
-      t: p.timestamp,
-    }
-    if (p.likes) o.l = p.likes
-    if (p.text) o.x = p.text
-    if (p.avatar) o.v = intern(avatarMap, p.avatar)
-    if (p.rating != null) o.r = p.rating
-    if (p.msgCount)    o.m = p.msgCount
-    if (p.regData)     o.g = intern(regDataMap, p.regData)
-    if (p.images?.length) o.p = p.images
-    if (p.videos?.length) o.vd = p.videos
-    if (p.brAfter != null) o.ba = p.brAfter
-    if (p.brBefore != null) o.bb = p.brBefore
-    if (p.sessionResult != null) o.sr = p.sessionResult
-    if (p.rooms) o.rm = p.rooms
-    if (p.translations?.en) o.te = p.translations.en
-    if (p.translations?.es) o.ts = p.translations.es
-    return o
-  })
-  const compactData = {
-    avatars: [...avatarMap.keys()],
-    authors: [...authorMap.keys()],
-    regData: [...regDataMap.keys()],
-    posts: compactPosts,
-  }
-  await writeFile('data/posts.min.json', JSON.stringify(compactData))
+  const compactData = buildCompactPosts(merged)
+  const recentData = buildRecentFromCompact(compactData)
+  await Promise.all([
+    writeFile('data/posts.min.json', JSON.stringify(compactData)),
+    writeFile('data/posts.recent.json', JSON.stringify(recentData)),
+  ])
+  return recentData.posts.length
 }
 
 // ─── MAIN ────────────────────────────────────────────────────────────────────
@@ -678,7 +652,7 @@ async function main() {
       posts,
       meta,
       writeCompact: true,
-      gitFiles: ['data/posts.json', 'data/meta.json', 'data/posts.min.json'],
+      gitFiles: ['data/posts.json', 'data/meta.json', 'data/posts.min.json', 'data/posts.recent.json'],
       commitMessage: `scraper: translate ${done} Romeo posts to en/es`,
     })
     return
@@ -776,7 +750,7 @@ async function main() {
       posts,
       meta,
       writeCompact: true,
-      gitFiles: ['data/posts.json', 'data/meta.json', 'data/posts.min.json'],
+      gitFiles: ['data/posts.json', 'data/meta.json', 'data/posts.min.json', 'data/posts.recent.json'],
       commitMessage: msg,
     })
     return

@@ -13,8 +13,10 @@ const {
 
 assert.equal(isSkippablePath('data/posts.json'), true)
 assert.equal(isSkippablePath('data/posts.min.json'), true)
+assert.equal(isSkippablePath('data/posts.recent.json'), true)
 assert.equal(isSkippablePath('data/meta.json'), true)
 assert.equal(isSkippablePath('public/data/posts.min.json'), true)
+assert.equal(isSkippablePath('public/data/posts.recent.json'), true)
 assert.equal(isSkippablePath('.github/workflows/scrape.yml'), true)
 assert.equal(isSkippablePath('README.md'), true)
 
