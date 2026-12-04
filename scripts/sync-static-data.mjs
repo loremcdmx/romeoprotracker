@@ -1,24 +1,42 @@
 #!/usr/bin/env node
 
-import { copyFile, mkdir, rm } from 'fs/promises'
+import { copyFile, mkdir, readFile, rm, writeFile } from 'fs/promises'
 import { dirname, resolve } from 'path'
 import { fileURLToPath } from 'url'
+import { buildRecentFromCompact } from './lib/compact-posts.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const root = resolve(here, '..')
 const sourceDir = resolve(root, 'data')
 const targetDir = resolve(root, 'public', 'data')
-// posts.json (full payload) is NOT baked into the deploy: the client loads the
-// compact posts.min.json, and raw.githubusercontent still serves posts.json as a
-// fallback. Keeps the deploy artifact ~7MB smaller.
-const files = ['meta.json', 'posts.min.json']
 
 // Start clean so a previously-synced file (e.g. an old posts.json) can't linger.
 await rm(targetDir, { recursive: true, force: true })
 await mkdir(targetDir, { recursive: true })
 
-for (const name of files) {
-  await copyFile(resolve(sourceDir, name), resolve(targetDir, name))
+// posts.json (full payload) is NOT baked into the deploy: the client loads the
+// compact posts.min.json (and posts.recent.json for instant first paint), while
+// raw.githubusercontent still serves posts.json as a fallback.
+await copyFile(resolve(sourceDir, 'posts.min.json'), resolve(targetDir, 'posts.min.json'))
+
+const [metaRaw, compactRaw] = await Promise.all([
+  readFile(resolve(sourceDir, 'meta.json'), 'utf8'),
+  readFile(resolve(sourceDir, 'posts.min.json'), 'utf8'),
+])
+const meta = JSON.parse(metaRaw)
+const compact = JSON.parse(compactRaw)
+
+// Always derive public/data/posts.recent.json directly from data/posts.min.json
+// during build so likes/text/translations/prefixHash stay 100% in sync even when
+// totalPosts did not change.
+const recent = buildRecentFromCompact(compact)
+await writeFile(resolve(targetDir, 'posts.recent.json'), JSON.stringify(recent))
+
+if (meta.recentCount !== recent.posts.length) {
+  meta.recentCount = recent.posts.length
+  await writeFile(resolve(targetDir, 'meta.json'), JSON.stringify(meta, null, 2))
+} else {
+  await writeFile(resolve(targetDir, 'meta.json'), metaRaw)
 }
 
-console.log(`Synced ${files.length} data file(s) to public/data`)
+console.log(`Synced 3 data file(s) to public/data (recent=${recent.posts.length}, prefixHash=${recent.prefixHash})`)

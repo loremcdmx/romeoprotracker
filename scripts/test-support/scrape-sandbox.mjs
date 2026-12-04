@@ -96,7 +96,8 @@ export function runScrape({ posts = [], meta = baseMeta(), pages = {}, anthropic
     posts: JSON.parse(read('data/posts.json')),
     meta: JSON.parse(read('data/meta.json')),
     compact: read('data/posts.min.json') ? JSON.parse(read('data/posts.min.json')) : null,
-    untouched: read('data/posts.json') === before.posts && read('data/meta.json') === before.meta && !read('data/posts.min.json'),
+    recent: read('data/posts.recent.json') ? JSON.parse(read('data/posts.recent.json')) : null,
+    untouched: read('data/posts.json') === before.posts && read('data/meta.json') === before.meta && !read('data/posts.min.json') && !read('data/posts.recent.json'),
     cleanup: () => fs.rmSync(dir, { recursive: true, force: true }),
   }
   return out

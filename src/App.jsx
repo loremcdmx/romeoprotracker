@@ -2816,7 +2816,7 @@ const SessionMarathonChart = memo(function SessionMarathonChart({ allPoints, sta
               <div style={{display:'flex',flexWrap:'wrap',gap:'4px 12px',marginBottom:8}}>
                 {roomDeltas.map(r=>(
                   <span key={r.key} style={{fontSize:11,display:'flex',alignItems:'center',gap:4}}>
-                    {r.logo && <img src={r.logo} alt={r.label} style={{width:16,height:16,objectFit:'contain',borderRadius:2}} onError={e=>e.target.style.display='none'}/>}
+                    {r.logo && <img src={r.logo} alt={r.label} loading="lazy" decoding="async" width={16} height={16} style={{width:16,height:16,objectFit:'contain',borderRadius:2}} onError={e=>e.target.style.display='none'}/>}
                     <span style={{color:'var(--dim)'}}>{r.label}:</span>
                     <span className={`tip-stat ${r.v>=0?'pos':'neg'}`}>{fk(r.v)}</span>
                   </span>
@@ -3045,21 +3045,25 @@ const ActivityChart = memo(function ActivityChart({ posts, favorites, ignored, o
   const showYear = data.length > 0 && data[0][0].slice(0, 4) !== data.at(-1)[0].slice(0, 4)
   const fmtDay = (key) => fmtDateShortLang(dayKeyTimestamp(key), lang, showYear)
 
-  // Precompute tooltip payload per date — avoids re-running makeDayEvents / pickTopAuthors
-  // on every hover frame. Building this once per `data/posts` change is much cheaper
-  // than doing it inside the render path of the hover tooltip.
-  const dayMeta = useMemo(() => {
-    const meta = new Map()
-    for (const [date, { posts: dp }] of data) {
-      const romeoCount = dp.reduce((n, p) => n + (ROMEO_RE.test(p.author) ? 1 : 0), 0)
-      meta.set(date, {
+  // Lazy tooltip payload cache per date — computed only when a bar is hovered
+  // on desktop (0 work on initial mount and mobile), cached per data/ignored key.
+  const dayMetaCache = useMemo(() => new Map(), [data, globalAuthorCounts, ignored])
+  const getDayMeta = (date, dp) => {
+    let cached = dayMetaCache.get(date)
+    if (!cached) {
+      let romeoCount = 0
+      for (let i = 0; i < dp.length; i++) {
+        if (ROMEO_RE.test(dp[i].author)) romeoCount++
+      }
+      cached = {
         events: makeDayEvents(dp, ignored),
         topAuthors: pickTopAuthors(dp, globalAuthorCounts, ignored).slice(0, 3),
         romeoCount,
-      })
+      }
+      dayMetaCache.set(date, cached)
     }
-    return meta
-  }, [data, globalAuthorCounts, ignored])
+    return cached
+  }
 
   useLayoutEffect(() => {
     if (!tip || selected || !tip.anchorRect || !tipRef.current) {
@@ -3264,7 +3268,7 @@ const ActivityChart = memo(function ActivityChart({ posts, favorites, ignored, o
             </button>
           ))}
           {selected && (
-            <button onClick={()=>setSelected(null)}
+            <button onClick={()=>setSelectedDate(null)}
               style={{background:'none',border:'none',color:'var(--dim)',fontSize:11,cursor:'pointer',fontFamily:'inherit',marginLeft:4}}>
               ✕ {t('close')}
             </button>
@@ -3342,7 +3346,7 @@ const ActivityChart = memo(function ActivityChart({ posts, favorites, ignored, o
 
       {/* HOVER TOOLTIP */}
       {tip && !selected && (() => {
-        const m = dayMeta.get(tip.date) || { events: [], topAuthors: [], romeoCount: 0 }
+        const m = getDayMeta(tip.date, tip.posts || [])
         const topAuthors = m.topAuthors
         const romeoCount = m.romeoCount
         return (
@@ -3434,7 +3438,8 @@ const ActivityChart = memo(function ActivityChart({ posts, favorites, ignored, o
 
 
 // ─── FILTER BAR ──────────────────────────────────────────────────────────────
-const ROMEO_AVATAR = 'https://www.gipsyteam.ru/upload/Avatar/default/2/6/6/26670.jpg'
+const ROMEO_AVATAR = '/favicon.png'
+const EMPTY_POSTS = []
 const GT_DEFAULT_AVATAR = 'https://forum.gipsyteam.com/img/imguser.png'
 const avatarError = e => {
   const img = e.currentTarget
@@ -3569,7 +3574,7 @@ function FilterBar({ sortBy, setSortBy, search, setSearch, showSearch, setShowSe
       {ruControls && (
       <button type="button" className={`filter-pill filter-romeo ${romeoOnly?'on':'off'}`}
         onClick={()=>setRomeoOnly(s=>!s)} title={tr('filter_romeo_title')} aria-pressed={romeoOnly}>
-        <img src={ROMEO_AVATAR} alt="" onError={e=>e.target.style.display='none'} />
+        <img src={ROMEO_AVATAR} alt="" decoding="async" width={18} height={18} onError={e=>e.target.style.display='none'} />
         {tr('day_romeo')}
       </button>
       )}
@@ -3916,7 +3921,7 @@ const PostCard = memo(function PostCard({ p, favorites, ignored, onFav, onIgnore
         <button type="button" className="pc-avatar" data-avatar-initial={initial}
           aria-expanded={menu} aria-label={p.author}
           onClick={e=>{e.stopPropagation();setMenu(m=>!m)}}>
-          <img src={p.avatar || GT_DEFAULT_AVATAR} alt="" referrerPolicy="no-referrer" onError={avatarError}/>
+          <img src={p.avatar || GT_DEFAULT_AVATAR} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={avatarError}/>
         </button>
         {/* Dropdown меню профиля */}
         {menu && (
@@ -3984,7 +3989,7 @@ const PostCard = memo(function PostCard({ p, favorites, ignored, onFav, onIgnore
       {p.images?.length>0 && (
         <div className="pc-images">
           {p.images.map((src,j)=>(
-            <img key={j} className="pc-img" src={src} alt="" loading="lazy"
+            <img key={j} className="pc-img" src={src} alt="" loading="lazy" decoding="async"
               role="button" tabIndex={0} aria-label={_t('lightbox_label')}
               onKeyDown={e=>{ if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setLightbox(src) } }}
               onClick={()=>setLightbox(src)} onError={e=>e.target.style.display='none'}/>
@@ -4681,7 +4686,7 @@ const SessionMttChart = memo(function SessionMttChart({ meta, period, lang, t })
 
 // ─── APP ─────────────────────────────────────────────────────────────────────
 export default function App() {
-  const { posts, meta: rawMeta, loading, error, newPostIds, refresh, dismissError, clearNewPosts } = usePostsData()
+  const { posts, topPosts, meta: rawMeta, loading, isPartial, totalAuthors, error, newPostIds, refresh, dismissError, clearNewPosts } = usePostsData()
   // A failed refresh over a dashboard that is already loaded is an inline strip,
   // not the full error screen (that one is only for "nothing to show yet").
   const hasData = rawMeta != null && posts.length > 0
@@ -4916,11 +4921,22 @@ export default function App() {
       const sessionMttAvg = averageSessionMtt(buildSessionMttRows(sortedHistory))
       const avgMTT = sessionMttAvg != null ? Math.round(sessionMttAvg) : null
 
-      // День из текста постов Ромео (как он сам нумерует), fallback на кол-во сессий
-      const romeoByDate = posts.filter(p => ROMEO_RE.test(p.author)).sort((a,b) => (b.timestamp||0)-(a.timestamp||0))
+      // День из текста постов Ромео (как он сам нумерует), fallback на кол-во сессий.
+      // Single pass without allocating/sorting all 9k+ posts on every mount/hydration.
       let day = null
-      for (const p of romeoByDate) { day = extractDay(p.text); if (day) break }
-      if (!day) day = brHistory.length
+      let bestDayTs = -Infinity
+      for (let i = 0; i < posts.length; i++) {
+        const p = posts[i]
+        if (!ROMEO_RE.test(p.author)) continue
+        const ts = p.timestamp || 0
+        if (ts < bestDayTs) continue
+        const found = extractDay(p.text)
+        if (found) {
+          day = found
+          bestDayTs = ts
+        }
+      }
+      if (!day) day = (isPartial && meta?.day) ? meta.day : brHistory.length
 
       return { br, profit, startBR, day, lastTs: last.timestamp, totalTourneys, sessionsCount, winRate, avgMTT }
     }
@@ -4938,7 +4954,7 @@ export default function App() {
     }
     const profit = br != null ? br - startBR : null
     return { day, br, profit, startBR, lastTs: romeoByDate[0]?.timestamp, totalTourneys: null }
-  }, [posts, meta])
+  }, [posts, meta, isPartial])
 
   const [sidebarTopPeriod, setSidebarTopPeriod] = useState('all')
 
@@ -5016,13 +5032,31 @@ export default function App() {
   }
 
   // hotPosts — для сайдбара "Больше всего плюсиков"
-  const hotPosts = useMemo(() =>
-    posts
-      .filter(p => !isIgnoredAuthor(ignored, p.author)) // top list never shows ignored
-      .filter(p => lang !== 'ru' || favorites.has(p.author) || (!minRating || (p.rating||0) >= minRating))
-      .filter(p => lang !== 'ru' || favorites.has(p.author) || (p.likes||0) >= Math.max(minLikes, 1))
-      .sort((a,b) => (b.likes||0) - (a.likes||0))
-  , [posts, ignored, favorites, minLikes, minRating, lang])
+  // During initial progressive bootstrap (`isPartial`), merge the separate
+  // `topPosts` slice here ONLY so the sidebar top list is accurate from frame 1
+  // without polluting chronological feeds or ActivityChart.
+  const hotPosts = useMemo(() => {
+    const minHotLikes = Math.max(minLikes, 1)
+    const out = []
+    const seen = isPartial && topPosts?.length ? new Set() : null
+    const pushIfHot = (p) => {
+      if (seen) {
+        if (seen.has(p.id)) return
+        seen.add(p.id)
+      }
+      if (isIgnoredAuthor(ignored, p.author)) return // top list never shows ignored
+      if (lang === 'ru' && !favorites.has(p.author)) {
+        if (minRating && (p.rating || 0) < minRating) return
+        if ((p.likes || 0) < minHotLikes) return
+      }
+      out.push(p)
+    }
+    for (let i = 0; i < posts.length; i++) pushIfHot(posts[i])
+    if (isPartial && topPosts?.length) {
+      for (let i = 0; i < topPosts.length; i++) pushIfHot(topPosts[i])
+    }
+    return out.sort((a, b) => (b.likes || 0) - (a.likes || 0))
+  }, [posts, topPosts, isPartial, ignored, favorites, minLikes, minRating, lang])
 
   const sidebarTopList = useMemo(() => {
     if (lang !== 'ru' || !hotPosts.length) return []
@@ -5051,13 +5085,14 @@ export default function App() {
   }, [posts])
 
   const forumAuthorCount = useMemo(() => {
+    if (isPartial && totalAuthors != null) return totalAuthors
     const authors = new Set()
-    posts.forEach((p) => {
-      const author = (p.author || '').trim()
+    for (let i = 0; i < posts.length; i++) {
+      const author = (posts[i].author || '').trim()
       if (author) authors.add(author.toLowerCase())
-    })
+    }
     return authors.size
-  }, [posts])
+  }, [posts, isPartial, totalAuthors])
 
   const feedPosts = useMemo(() =>
     posts
@@ -5102,20 +5137,32 @@ export default function App() {
     if (feedPosts.length && page !== safePage) setPage(p => Math.min(Math.max(1, p), totalPages))
   }, [feedPosts.length, page, safePage, totalPages])
 
-  // Восстанавливаем позицию чтения — один раз, когда посты впервые появились
+  // Восстанавливаем позицию чтения — один раз, когда посты впервые появились.
+  // While only the recent bootstrap slice is in memory, only restore under
+  // `date_desc` (where tail indices match the full archive); otherwise wait for
+  // full archive hydration so `date_asc` / `likes` never lock onto a wrong page.
   useEffect(() => {
     if (readPosRestoredRef.current || !feedPosts.length) return
-    readPosRestoredRef.current = true
-    if (navigatedRef.current || !readPos.feed) return
+    if (navigatedRef.current || !readPos.feed) {
+      readPosRestoredRef.current = true
+      return
+    }
+    if (isPartial && sortBy !== 'date_desc') return
     const idx = feedPosts.findIndex(p => p.id === readPos.feed)
-    if (idx !== -1) setPage(Math.floor(idx / perPage) + 1)
-  }, [feedPosts.length]) // guarded by readPosRestoredRef: runs its body once
+    if (idx !== -1) {
+      readPosRestoredRef.current = true
+      setPage(Math.floor(idx / perPage) + 1)
+    } else if (!isPartial) {
+      readPosRestoredRef.current = true
+    }
+  }, [feedPosts.length, isPartial, sortBy]) // guarded by readPosRestoredRef: runs until resolved or full archive loaded
 
   const pagedPosts = useMemo(() =>
     feedPosts.slice((safePage-1)*perPage, safePage*perPage),
   [feedPosts, safePage, perPage])
 
   const goPage = p => {
+    navigatedRef.current = true
     setPage(p)
     // After React commits the new page, like goToPost: a smooth scroll started
     // inside this click handler was cancelled by the commit in WebKit about
@@ -5317,8 +5364,8 @@ export default function App() {
         <div className="topbar-inner">
           <div className="logo">
             <div className="logo-badge" style={{padding:0,width:32,height:32,overflow:'hidden',borderRadius:6,display:'flex',alignItems:'center',justifyContent:'center'}}>
-              <img src="https://www.gipsyteam.ru/apple-touch-icon.png" alt="GT"
-                referrerPolicy="no-referrer" style={{width:32,height:32,objectFit:'contain',borderRadius:6}}
+              <img src="/gt-icon.png" alt="GT"
+                width={32} height={32} decoding="async" style={{width:32,height:32,objectFit:'contain',borderRadius:6}}
                 onError={e=>{e.target.style.display='none'}}/>
             </div>
             <div>
@@ -5470,8 +5517,8 @@ export default function App() {
             {activeTab==='feed' && <div className="hero">
               <div className="hero-top">
                 <div className="hero-avatar" data-avatar-initial="R">
-                  <img src="https://www.gipsyteam.ru/upload/Avatar/default/2/6/6/26670.jpg"
-                    alt="Romeopro" referrerPolicy="no-referrer" onError={avatarError}/>
+                  <img src={ROMEO_AVATAR}
+                    alt="Romeopro" width={56} height={56} decoding="async" onError={avatarError}/>
                 </div>
                 <div style={{flex:1, minWidth:0, overflow:'hidden'}}>
                   <div className="hero-name">Romeopro <span className="hero-badge">{t('hero_badge')}</span></div>
@@ -5553,7 +5600,7 @@ export default function App() {
               {periodStats && (
                 <div className="mobile-stats-note">{t('stats_note_filter')} ({t(chartPeriod==='week'?'period_week':'period_month')})</div>
               )}
-              <MarathonChart posts={posts} meta={meta} startBR={stats.startBR} setLightbox={setLightbox}
+              <MarathonChart posts={meta?.brHistory?.length ? EMPTY_POSTS : posts} meta={meta} startBR={stats.startBR} setLightbox={setLightbox}
                 period={chartPeriod} setPeriod={setChartPeriod} lang={lang} t={t} light={theme === 'light'}/>
               {/* Mobile-only: sidebar is hidden <=980px, so surface the FF banner here in the feed */}
               {isNarrow && <div className="ff-banner-mobile-slot"><FirstFundBanner t={t}/></div>}
@@ -5608,7 +5655,7 @@ export default function App() {
                 </button>
               )}
               {feedPosts.length===0
-                ? <div className="empty-state">{t('empty_no_posts_filters')}</div>
+                ? <div className="empty-state">{isPartial ? t('loading') : t('empty_no_posts_filters')}</div>
                 : <>
                   <Paginator page={safePage} totalPages={totalPages} onPage={goPage}
                     perPage={perPage} onPerPage={setPerPage} total={feedPosts.length} lang={lang} />
@@ -5683,7 +5730,7 @@ export default function App() {
                 <div className="sblock-title">🧵 {t('forum_stats')}</div>
                 <div className="sblock-body">
                   {[
-                    [t('sr_posts'), <span key="p" className="srow-val">{fmtInt(posts.length)}</span>],
+                    [t('sr_posts'), <span key="p" className="srow-val">{fmtInt(isPartial && meta?.totalPosts ? meta.totalPosts : posts.length)}</span>],
                     [t('sr_authors'), <span key="a" className="srow-val">{fmtInt(forumAuthorCount)}</span>],
                     [t('sr_top'), <span key="l" className="srow-val">{hotPosts[0]?`+${hotPosts[0].likes}`:'—'}</span>],
                   ].map(([k,v])=>(

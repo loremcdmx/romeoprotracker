@@ -1,5 +1,6 @@
 import { CACHE_KEY, CACHE_TTL } from './cacheConfig.js'
 import { safeHttpUrl } from './utils.js'
+import { hashCompactPrefix } from '../scripts/lib/compact-posts.mjs'
 
 const IDB_NAME = 'rpt_cache_db'
 const IDB_STORE = 'cache'
@@ -61,8 +62,23 @@ function readIdbCache() {
   return Promise.race([read, timeout]).finally(() => clearTimeout(timer))
 }
 
-function writeIdbCache(record, { clearLocalStorage = false } = {}) {
-  if (!hasIndexedDb()) return
+let pendingIdbWrite = null
+let idbFlushHandle = null
+let idbFlushWired = false
+
+function flushPendingIdbWrite() {
+  if (idbFlushHandle != null) {
+    if (typeof cancelIdleCallback === 'function' && idbFlushHandle.idle) {
+      cancelIdleCallback(idbFlushHandle.id)
+    } else {
+      clearTimeout(idbFlushHandle.id)
+    }
+    idbFlushHandle = null
+  }
+  const job = pendingIdbWrite
+  pendingIdbWrite = null
+  if (!job || !hasIndexedDb()) return
+  const { record, clearLocalStorage } = job
   openIdb().then((db) => {
     if (!db) return
     try {
@@ -80,9 +96,41 @@ function writeIdbCache(record, { clearLocalStorage = false } = {}) {
   }).catch(() => {})
 }
 
+function wireIdbFlushListeners() {
+  if (idbFlushWired || typeof window === 'undefined') return
+  idbFlushWired = true
+  window.addEventListener?.('pagehide', flushPendingIdbWrite)
+  if (typeof document !== 'undefined') {
+    document.addEventListener?.('visibilitychange', () => {
+      if (document.hidden) flushPendingIdbWrite()
+    })
+  }
+}
+
+function writeIdbCache(record, { clearLocalStorage = false } = {}) {
+  if (!hasIndexedDb()) return
+  // Defer the multi-MB structuredClone inside IDB put() off the critical
+  // render/hydration frame; coalesce rapid writes and flush on pagehide.
+  const prevClear = pendingIdbWrite?.clearLocalStorage || false
+  pendingIdbWrite = { record, clearLocalStorage: clearLocalStorage || prevClear }
+  wireIdbFlushListeners()
+  if (idbFlushHandle != null) return
+  if (typeof requestIdleCallback === 'function') {
+    idbFlushHandle = {
+      idle: true,
+      id: requestIdleCallback(() => { idbFlushHandle = null; flushPendingIdbWrite() }, { timeout: 2000 }),
+    }
+  } else {
+    const id = setTimeout(() => { idbFlushHandle = null; flushPendingIdbWrite() }, 150)
+    id.unref?.()
+    idbFlushHandle = { idle: false, id }
+  }
+}
+
 const DEFAULT_REPO = 'loremcdmx/romeoprotracker'
 const IS_TEST = import.meta.env.MODE === 'test'
 const JSON_FETCH_TIMEOUT_MS = IS_TEST ? 300 : 6500
+const BOOTSTRAP_TIMEOUT_MS = IS_TEST ? 150 : 1800
 // Budget for reading the body once the response headers are in. The multi-MB
 // posts payload needs far longer than the headers do on a slow link, but a body
 // that stops arriving must still end in a timeout instead of hanging forever.
@@ -350,6 +398,106 @@ export function expandPosts(compact) {
   }))
 }
 
+export function mergeRecentIntoCompact(baseCompact, recent, targetMeta = null) {
+  if (!baseCompact || !Array.isArray(baseCompact.posts) || !baseCompact.posts.length) return null
+  if (!recent || !Array.isArray(recent.posts) || !recent.posts.length || recent.tailStartId == null) return null
+  if (targetMeta?.totalPosts != null && recent.totalPosts !== targetMeta.totalPosts) return null
+
+  const basePosts = baseCompact.posts
+  let tailIdx = -1
+  for (let i = basePosts.length - 1; i >= 0; i--) {
+    if (basePosts[i]?.i === recent.tailStartId) {
+      tailIdx = i
+      break
+    }
+  }
+  if (tailIdx === -1) return null
+  if (recent.totalPosts != null && tailIdx + recent.posts.length !== recent.totalPosts) return null
+  // Verify the older prefix before tailStartId did not change (reextract,
+  // translate, full-scan edits/likes, older BR retry). On mismatch, fall back
+  // to downloading full posts.min.json instead of persisting a stale prefix.
+  if (recent.prefixHash != null && hashCompactPrefix(basePosts, tailIdx) !== recent.prefixHash) return null
+
+  const buildDict = (list) => {
+    const arr = Array.isArray(list) ? [...list] : []
+    const map = new Map()
+    for (let i = 0; i < arr.length; i++) map.set(arr[i], i)
+    const intern = (value) => {
+      let idx = map.get(value)
+      if (idx === undefined) {
+        idx = arr.length
+        arr.push(value)
+        map.set(value, idx)
+      }
+      return idx
+    }
+    return { arr, intern }
+  }
+
+  const avatars = buildDict(baseCompact.avatars)
+  const useAuthorsDict = Array.isArray(baseCompact.authors)
+  const useRegDict = Array.isArray(baseCompact.regData)
+  const authors = useAuthorsDict ? buildDict(baseCompact.authors) : null
+  const regData = useRegDict ? buildDict(baseCompact.regData) : null
+
+  const recentAvatars = Array.isArray(recent.avatars) ? recent.avatars : []
+  const recentAuthors = Array.isArray(recent.authors) ? recent.authors : null
+  const recentRegData = Array.isArray(recent.regData) ? recent.regData : null
+
+  const remappedTail = recent.posts.map((post) => {
+    const next = { ...post }
+    const authorVal = typeof post.a === 'number' && recentAuthors ? (recentAuthors[post.a] ?? '') : post.a
+    if (useAuthorsDict) {
+      next.a = authorVal != null ? authors.intern(authorVal) : ''
+    } else {
+      next.a = authorVal
+    }
+    if (post.v != null) {
+      const avatarVal = recentAvatars[post.v]
+      if (avatarVal != null) next.v = avatars.intern(avatarVal)
+      else delete next.v
+    }
+    if (post.g != null) {
+      const regVal = typeof post.g === 'number' && recentRegData ? recentRegData[post.g] : post.g
+      if (regVal != null) {
+        next.g = useRegDict ? regData.intern(regVal) : regVal
+      } else {
+        delete next.g
+      }
+    }
+    return next
+  })
+
+  const merged = {
+    avatars: avatars.arr,
+    posts: basePosts.slice(0, tailIdx).concat(remappedTail),
+  }
+  if (useAuthorsDict) merged.authors = authors.arr
+  if (useRegDict) merged.regData = regData.arr
+  return merged
+}
+
+function expandRecentPayload(recent, meta, source) {
+  const tailPosts = expandPosts(recent)
+  const topExpanded = Array.isArray(recent?.topPosts) && recent.topPosts.length
+    ? expandPosts({
+      avatars: recent.avatars,
+      authors: recent.authors,
+      regData: recent.regData,
+      posts: recent.topPosts,
+    })
+    : []
+  return {
+    posts: tailPosts,
+    topPosts: topExpanded,
+    meta: { ...(meta || {}) },
+    source: source || null,
+    stale: false,
+    partial: true,
+    totalAuthors: Number.isFinite(recent?.totalAuthors) ? recent.totalAuthors : null,
+  }
+}
+
 function inflateCachedPayload(cache) {
   const snapshot = memoryCache?.record === cache ? memoryCache : null
   if (!snapshot?.payload) {
@@ -370,7 +518,7 @@ function inflateCachedPayload(cache) {
   }
 }
 
-async function fetchJson(url, timeoutMs = JSON_FETCH_TIMEOUT_MS, externalSignal = null, bodyTimeoutMs = timeoutMs, onHeaders = null) {
+async function fetchJson(url, timeoutMs = JSON_FETCH_TIMEOUT_MS, externalSignal = null, bodyTimeoutMs = timeoutMs, onHeaders = null, cacheMode = 'no-cache') {
   const controller = typeof AbortController === 'undefined' ? null : new AbortController()
   const onExternalAbort = () => controller?.abort()
   if (externalSignal) {
@@ -397,7 +545,7 @@ async function fetchJson(url, timeoutMs = JSON_FETCH_TIMEOUT_MS, externalSignal 
   // in-flight load behind it) pending forever.
   arm(timeoutMs)
   const load = (async () => {
-    const response = await fetch(url, { cache: 'no-cache', signal: controller?.signal })
+    const response = await fetch(url, { cache: cacheMode, signal: controller?.signal })
     if (done || controller?.signal?.aborted) {
       throw new Error(`Aborted loading ${url}`)
     }
@@ -425,7 +573,7 @@ async function fetchJson(url, timeoutMs = JSON_FETCH_TIMEOUT_MS, externalSignal 
 
 // `onHeaders` fires when the response headers of the heavy posts file are in
 // (the body may still be arriving).
-async function fetchFromBase(base, externalSignal = null, onMeta = null, onHeaders = null) {
+async function fetchFromBase(base, externalSignal = null, onMeta = null, onHeaders = null, preloadedMeta = null) {
   let compact = null
   let posts = null
   let meta = null
@@ -442,10 +590,12 @@ async function fetchFromBase(base, externalSignal = null, onMeta = null, onHeade
   try {
     // meta.json is small and lands long before the multi-MB posts payload; let
     // the caller see it early to know which source is the fresher one.
-    const metaRequest = fetchJson(`${base}/meta.json`, JSON_FETCH_TIMEOUT_MS, signal).then((value) => {
-      onMeta?.(value)
-      return value
-    })
+    const metaRequest = preloadedMeta
+      ? Promise.resolve(preloadedMeta).then((value) => { onMeta?.(value); return value })
+      : fetchJson(`${base}/meta.json`, JSON_FETCH_TIMEOUT_MS, signal).then((value) => {
+          onMeta?.(value)
+          return value
+        })
     const compactRequest = fetchJson(`${base}/posts.min.json`, JSON_FETCH_TIMEOUT_MS, signal, HEAVY_BODY_TIMEOUT_MS, onHeaders)
     // Fall back to posts.json only when posts.min.json is genuinely absent (404),
     // never on a timeout/network/5xx error (which would otherwise queue a 10+ MB
@@ -527,7 +677,7 @@ function withHeartbeat(payload, lastScrapeRun) {
 // A source that is STRUCTURALLY ahead and still downloading when the first
 // payload resolves keeps running: `background` settles with its result so the
 // caller can deliver it later, without a reload.
-async function collectNetworkPayloads() {
+async function collectNetworkPayloads({ preloadedMetas = null } = {}) {
   const bases = getDataBases()
   const rawBase = getRawBase()
   const controllers = bases.map(() => null)
@@ -561,6 +711,7 @@ async function collectNetworkPayloads() {
     results[i] = null
     headers[i] = false
     controllers[i] = typeof AbortController === 'undefined' ? null : new AbortController()
+    const preMeta = mine === 1 ? (preloadedMetas?.get(bases[i]) || null) : null
     tasks[i] = fetchFromBase(
       bases[i],
       controllers[i]?.signal || null,
@@ -571,6 +722,7 @@ async function collectNetworkPayloads() {
         poke()
       },
       () => { if (gen[i] === mine) { headers[i] = true; poke() } },
+      preMeta,
     )
       .then((value) => ({ status: 'fulfilled', value }))
       .catch((reason) => ({ status: 'rejected', reason }))
@@ -639,6 +791,10 @@ async function collectNetworkPayloads() {
       if (results[i] || cut[i]) return false
       if (!knownMeta[i]) return true
       const kind = classifyAdvance(knownMeta[i], bestWinner().meta)
+      // When a fresher listener is attached, a structurally newer raw copy
+      // will be delivered in the background via onFresher — never freeze the
+      // first render for SOURCE_SETTLE_MS waiting on a multi-MB raw transfer.
+      if (kind === 'structural' && bases[i] === rawBase && fresherListeners.size > 0) return false
       // Structurally ahead (maybe worth waiting for) or, for a cheap source,
       // lightly ahead. Ties and heartbeats are adopted from the meta instead.
       return kind === 'structural' || (kind === 'light' && bases[i] !== rawBase)
@@ -777,6 +933,7 @@ function inflateWithHeartbeat(cached, lastScrapeRun) {
 // arrives, through the same path a successful poll uses.
 const fresherListeners = new Set()
 let backgroundActive = false
+let bootstrapPayload = null
 
 function notifyFresher(payload) {
   for (const listener of [...fresherListeners]) {
@@ -802,11 +959,26 @@ function deliverLateSources(background) {
     })
 }
 
-async function downloadFrom(bases) {
+async function tryDeltaDownload(base, baseCompact, knownMeta) {
+  if (!baseCompact || !knownMeta?.recentCount) return null
+  try {
+    const recent = await fetchJson(`${base}/posts.recent.json`, JSON_FETCH_TIMEOUT_MS)
+    const merged = mergeRecentIntoCompact(baseCompact, recent, knownMeta)
+    if (!merged) return null
+    return { compact: merged, posts: null, meta: knownMeta, source: base }
+  } catch {
+    return null
+  }
+}
+
+async function downloadFrom(bases, { baseCompact = null, knownMetas = null } = {}) {
   let lastError = null
   for (const base of bases) {
+    const knownMeta = knownMetas?.get(base) || null
+    const delta = await tryDeltaDownload(base, baseCompact, knownMeta)
+    if (delta) return { payload: delta, error: null }
     try {
-      return { payload: await fetchFromBase(base), error: null }
+      return { payload: await fetchFromBase(base, null, null, null, knownMeta), error: null }
     } catch (error) {
       lastError = error
     }
@@ -814,10 +986,161 @@ async function downloadFrom(bases) {
   return { payload: null, error: lastError }
 }
 
-async function loadPublicData() {
+async function revalidateStaleCache(cached) {
+  const probe = await probeMetas().catch(() => null)
+  if (!probe) return null
+  try {
+    const knownMetas = new Map()
+    probe.bases.forEach((base, i) => { if (probe.metas[i]) knownMetas.set(base, probe.metas[i]) })
+    const plan = planDownload(probe, cached.meta)
+    if (!plan.length) {
+      // Refresh this tab's TTL without serializing/writing the multi-MB posts
+      // again. A page reload may revalidate meta once, which is cheap.
+      if (memoryCache?.record === cached) {
+        memoryCache.validatedAt = Date.now()
+      }
+      cached.stale = false
+      const prevBeat = parseTimestamp(cached.meta?.lastScrapeRun)
+      const nextBeat = parseTimestamp(probe.heartbeat())
+      return {
+        payload: inflateWithHeartbeat(cached, probe.heartbeat()),
+        changed: nextBeat > prevBeat,
+      }
+    }
+    // Only the chosen base is downloaded, not every source.
+    const rawBase = getRawBase()
+    const cheapFirst = (list) => list.sort((x, y) => Number(x === rawBase) - Number(y === rawBase))
+    let { payload } = await downloadFrom(plan, { baseCompact: cached.compact, knownMetas })
+    const tried = [...plan]
+    // A source whose meta missed the probe window may carry newer
+    // structure than what was just downloaded (or than the cache, when
+    // every planned base failed): try those too, cheap ones first.
+    const reference = payload?.meta || cached.meta
+    const structuralSeen = probe.metas.some((meta) => meta && classifyAdvance(meta, cached.meta) === 'structural')
+    const late = probe.bases.filter((base, i) => !tried.includes(base)
+      && (probe.metas[i] ? classifyAdvance(probe.metas[i], reference) === 'structural' : (!payload && structuralSeen)))
+    if (late.length) {
+      probe.bases.forEach((base, i) => { if (probe.metas[i]) knownMetas.set(base, probe.metas[i]) })
+      const extra = (await downloadFrom(cheapFirst(late), { baseCompact: payload?.compact || cached.compact, knownMetas })).payload
+      if (extra) payload = selectFreshestPayload(payload, extra)
+    }
+    if (payload) {
+      const next = withHeartbeat(payload, probe.heartbeat())
+      if (selectFreshestPayload(next, cached) === next) {
+        return { payload: inflateCachedPayload(setCache(next)), changed: true }
+      }
+    }
+    return { payload: inflateCachedPayload(cached), changed: false }
+  } finally {
+    probe.close()
+  }
+}
+
+// Hydrates the full archive in the background after a fast progressive
+// bootstrap from posts.recent.json. Prefers fast Brotli same-origin posts.min.json
+// plus a tiny gzipped delta from raw/posts.recent.json so a cold visitor never
+// downloads the 6+ MB uncompressed raw/posts.min.json when within the recent window.
+function hydrateFullInBackground(sameOriginBase, sameMeta) {
+  backgroundActive = true
+  const rawBase = getRawBase()
+  const bases = getDataBases()
+  const otherBases = bases.filter((b) => b !== sameOriginBase)
+
+  ;(async () => {
+    const sameTask = fetchFromBase(sameOriginBase, null, null, null, sameMeta).catch(() => null)
+    const otherControllers = otherBases.map(() => (typeof AbortController === 'undefined' ? null : new AbortController()))
+    const otherMetas = otherBases.map((base) => ({ base, meta: null }))
+    const otherMetaTasks = otherBases.map((base, i) => (
+      fetchJson(`${base}/meta.json`, JSON_FETCH_TIMEOUT_MS, otherControllers[i]?.signal || null)
+        .then((meta) => { if (meta && typeof meta === 'object') otherMetas[i].meta = meta })
+        .catch(() => {})
+    ))
+
+    const samePayload = await sameTask
+    if (otherMetaTasks.length) {
+      const settle = startTimer(SOURCE_SETTLE_MS)
+      await Promise.race([Promise.all(otherMetaTasks), settle.promise])
+      settle.cancel()
+      otherControllers.forEach((c) => c?.abort())
+    }
+
+    let heartbeat = sameMeta?.lastScrapeRun || null
+    for (const entry of otherMetas) {
+      if (entry.meta) heartbeat = newerHeartbeat(heartbeat, entry.meta.lastScrapeRun)
+    }
+
+    let bestPayload = samePayload
+    let deliveredSame = false
+    if (samePayload?.compact) {
+      const ahead = otherMetas
+        .filter((entry) => entry.meta && classifyAdvance(entry.meta, samePayload.meta) === 'structural')
+        .sort((a, b) => Number(a.base === rawBase) - Number(b.base === rawBase))
+      for (const entry of ahead) {
+        const delta = await tryDeltaDownload(entry.base, samePayload.compact, entry.meta)
+        if (delta) {
+          bestPayload = selectFreshestPayload(bestPayload, delta)
+          break
+        }
+        // Falling back to a slow multi-MB full download from raw: hydrate and
+        // persist same-origin's complete archive right now so search, full
+        // pagination and IndexedDB caching do not wait for the heavy raw transfer.
+        if (!deliveredSame) {
+          const sameWithBeat = withHeartbeat(samePayload, heartbeat)
+          notifyFresher(inflateCachedPayload(setCache(sameWithBeat)))
+          deliveredSame = true
+        }
+        const full = await fetchFromBase(entry.base, null, null, null, entry.meta).catch(() => null)
+        if (full) {
+          bestPayload = selectFreshestPayload(bestPayload, full)
+          break
+        }
+      }
+    } else {
+      // Same-origin full archive failed: fall back to other sources.
+      const knownMetas = new Map()
+      for (const entry of otherMetas) {
+        if (entry.meta) knownMetas.set(entry.base, entry.meta)
+      }
+      const fallback = await downloadFrom(otherBases, { knownMetas })
+      if (fallback.payload) bestPayload = fallback.payload
+    }
+
+    if (bestPayload && !(deliveredSame && bestPayload === samePayload)) {
+      bestPayload = withHeartbeat(bestPayload, heartbeat)
+      const current = getCache()
+      if (!current || hasPayloadAdvanced(bestPayload, current) || parseTimestamp(bestPayload.meta?.lastScrapeRun) > parseTimestamp(current.meta?.lastScrapeRun)) {
+        notifyFresher(inflateCachedPayload(setCache(bestPayload)))
+      } else if (!deliveredSame) {
+        // Another tab already persisted an equal/fresher full archive while
+        // this tab was still on the partial bootstrap: deliver it so this tab
+        // exits `isPartial` cleanly.
+        notifyFresher(inflateCachedPayload(current))
+      }
+    }
+  })()
+    .catch(() => {})
+    .finally(() => {
+      bootstrapPayload = null
+      backgroundActive = false
+      if (!inFlight) fresherListeners.clear()
+    })
+}
+
+async function loadPublicData({ staleWhileRevalidate = false, progressive = false } = {}) {
   let cached = getCache()
+  // Fast exit before awaiting IndexedDB when a cold progressive bootstrap is
+  // already hydrating in the background.
+  if (!cached && backgroundActive && bootstrapPayload) {
+    return bootstrapPayload
+  }
   if ((!cached || cached.stale) && hasIndexedDb() && !memoryCache?.fromIdb) {
     const idbRecord = await readIdbCache()
+    // Re-read synchronous cache after awaiting IDB in case background SWR or
+    // hydration completed while the IDB transaction was in flight.
+    const latestCached = getCache()
+    if (latestCached && (!cached || hasPayloadAdvanced(latestCached, cached) || latestCached !== cached)) {
+      cached = latestCached
+    }
     if (idbRecord && (!cached || hasPayloadAdvanced(idbRecord, cached))) {
       const age = Date.now() - idbRecord.ts
       idbRecord.stale = !(age >= -CLOCK_SKEW_TOLERANCE_MS && age < CACHE_TTL)
@@ -829,49 +1152,53 @@ async function loadPublicData() {
 
   if (cachedPayload && !cachedPayload.stale) return cachedPayload
   // The first render was resolved from one source while a structurally newer
-  // one is still arriving: do not start a second download of the same thing.
-  if (cachedPayload && backgroundActive) return cachedPayload
+  // one or full hydration is still arriving: do not start a second download.
+  if (backgroundActive && (cachedPayload || bootstrapPayload)) {
+    return cachedPayload || bootstrapPayload
+  }
 
-  // Stale cache but posts already in hand: probe the tiny meta first and reuse
-  // the cached posts when nothing changed upstream. This is the common polling
-  // case, and it avoids re-downloading the multi-MB posts payload every cycle.
+  // Stale cache but posts already in hand: on initial mount (SWR), return the
+  // cached snapshot immediately so returning visitors never see a multi-second
+  // spinner, and revalidate silently in the background.
   if (cached && (cached.compact || cached.posts) && cached.meta) {
-    const probe = await probeMetas().catch(() => null)
-    if (probe) {
-      try {
-        const plan = planDownload(probe, cached.meta)
-        if (!plan.length) {
-          // Refresh this tab's TTL without serializing/writing the multi-MB posts
-          // again. A page reload may revalidate meta once, which is cheap.
-          if (memoryCache?.record === cached) {
-            memoryCache.validatedAt = Date.now()
-          }
-          cached.stale = false
-          return inflateWithHeartbeat(cached, probe.heartbeat())
+    if (staleWhileRevalidate && fresherListeners.size > 0) {
+      backgroundActive = true
+      revalidateStaleCache(cached)
+        .then((res) => {
+          if (res?.changed && res.payload) notifyFresher(res.payload)
+        })
+        .catch(() => {})
+        .finally(() => {
+          backgroundActive = false
+          if (!inFlight) fresherListeners.clear()
+        })
+      return cachedPayload
+    }
+    const revalidated = await revalidateStaleCache(cached)
+    if (revalidated) return revalidated.payload
+  }
+
+  // Cold load with no cache: fetch same-origin meta.json + posts.recent.json
+  // in parallel under a tight timeout (~2.5s), then hydrate the full archive
+  // in the background without blocking first paint. Using cache:'default' on
+  // the preloaded meta.json lets Blink reuse <link rel="preload"> cleanly
+  // (Vercel sends max-age=0, must-revalidate so freshness is preserved).
+  let preloadedMetas = null
+  if (!cachedPayload && progressive && fresherListeners.size > 0) {
+    const sameOriginBase = getSameOriginBase()
+    if (sameOriginBase && getDataBases().includes(sameOriginBase)) {
+      const [sameMeta, recent] = await Promise.all([
+        fetchJson(`${sameOriginBase}/meta.json`, BOOTSTRAP_TIMEOUT_MS, null, BOOTSTRAP_TIMEOUT_MS, null, 'default').catch(() => null),
+        fetchJson(`${sameOriginBase}/posts.recent.json`, BOOTSTRAP_TIMEOUT_MS).catch(() => null),
+      ])
+      if (sameMeta && typeof sameMeta === 'object') {
+        preloadedMetas = new Map([[sameOriginBase, sameMeta]])
+        if (sameMeta.recentCount > 0 && recent && Array.isArray(recent.posts) && recent.posts.length > 0) {
+          const partial = expandRecentPayload(recent, sameMeta, sameOriginBase)
+          bootstrapPayload = partial
+          hydrateFullInBackground(sameOriginBase, sameMeta)
+          return partial
         }
-        // Only the chosen base is downloaded, not every source.
-        const rawBase = getRawBase()
-        const cheapFirst = (list) => list.sort((x, y) => Number(x === rawBase) - Number(y === rawBase))
-        let { payload } = await downloadFrom(plan)
-        const tried = [...plan]
-        // A source whose meta missed the probe window may carry newer
-        // structure than what was just downloaded (or than the cache, when
-        // every planned base failed): try those too, cheap ones first.
-        const reference = payload?.meta || cached.meta
-        const structuralSeen = probe.metas.some((meta) => meta && classifyAdvance(meta, cached.meta) === 'structural')
-        const late = probe.bases.filter((base, i) => !tried.includes(base)
-          && (probe.metas[i] ? classifyAdvance(probe.metas[i], reference) === 'structural' : (!payload && structuralSeen)))
-        if (late.length) {
-          const extra = (await downloadFrom(cheapFirst(late))).payload
-          if (extra) payload = selectFreshestPayload(payload, extra)
-        }
-        if (payload) {
-          const next = withHeartbeat(payload, probe.heartbeat())
-          if (selectFreshestPayload(next, cached) === next) return inflateCachedPayload(setCache(next))
-        }
-        return cachedPayload
-      } finally {
-        probe.close()
       }
     }
   }
@@ -879,7 +1206,7 @@ async function loadPublicData() {
   let lastError = null
   let freshestNetworkPayload = null
 
-  const { settled, background, heartbeat } = await collectNetworkPayloads()
+  const { settled, background, heartbeat } = await collectNetworkPayloads({ preloadedMetas })
 
   for (const result of settled) {
     if (result.status === 'fulfilled') {
@@ -891,7 +1218,8 @@ async function loadPublicData() {
   }
 
   freshestNetworkPayload = withHeartbeat(freshestNetworkPayload, heartbeat)
-  const freshestPayload = selectFreshestPayload(freshestNetworkPayload, cached)
+  const latestBeforeWrite = getCache() || cached
+  const freshestPayload = selectFreshestPayload(freshestNetworkPayload, latestBeforeWrite)
 
   if (freshestNetworkPayload && freshestPayload === freshestNetworkPayload) {
     const inflated = inflateCachedPayload(setCache(freshestPayload))
@@ -900,19 +1228,21 @@ async function loadPublicData() {
   }
 
   if (background) deliverLateSources(background)
+  if (latestBeforeWrite) return inflateCachedPayload(latestBeforeWrite)
   if (cachedPayload) return cachedPayload
 
   throw lastError || new Error('Failed to load tracker data from every configured source')
 }
 
-// `onFresher(payload)` is called at most once per load, later, when a source
-// that was structurally ahead of the resolved payload finishes downloading.
-export function fetchPublicData({ onFresher = null } = {}) {
+// `onFresher(payload)` is called later whenever a structurally newer source or
+// background full-archive hydration finishes (may fire up to twice on a cold
+// progressive load if same-origin hydrates first and raw full fallback follows).
+export function fetchPublicData({ onFresher = null, staleWhileRevalidate = false, progressive = false } = {}) {
   if (typeof onFresher === 'function') fresherListeners.add(onFresher)
   // Initial mount, visibility changes and manual refresh can overlap. Share
   // one source selection/download, and allow another attempt after failure.
   if (!inFlight) {
-    inFlight = loadPublicData().finally(() => {
+    inFlight = loadPublicData({ staleWhileRevalidate, progressive }).finally(() => {
       inFlight = null
       if (!backgroundActive) fresherListeners.clear()
     })
