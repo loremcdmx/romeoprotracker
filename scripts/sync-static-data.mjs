@@ -19,35 +19,18 @@ await mkdir(targetDir, { recursive: true })
 // raw.githubusercontent still serves posts.json as a fallback.
 await copyFile(resolve(sourceDir, 'posts.min.json'), resolve(targetDir, 'posts.min.json'))
 
-const metaRaw = await readFile(resolve(sourceDir, 'meta.json'), 'utf8')
+const [metaRaw, compactRaw] = await Promise.all([
+  readFile(resolve(sourceDir, 'meta.json'), 'utf8'),
+  readFile(resolve(sourceDir, 'posts.min.json'), 'utf8'),
+])
 const meta = JSON.parse(metaRaw)
+const compact = JSON.parse(compactRaw)
 
-let recentRaw = null
-try {
-  recentRaw = await readFile(resolve(sourceDir, 'posts.recent.json'), 'utf8')
-} catch {
-  // Derived from posts.min.json below when the scraper hasn't written it yet.
-}
-
-let recent = null
-if (recentRaw) {
-  try {
-    const parsed = JSON.parse(recentRaw)
-    if (parsed && Array.isArray(parsed.posts) && parsed.totalPosts === meta.totalPosts) {
-      recent = parsed
-    }
-  } catch {
-    recent = null
-  }
-}
-
-if (!recent) {
-  const compact = JSON.parse(await readFile(resolve(sourceDir, 'posts.min.json'), 'utf8'))
-  recent = buildRecentFromCompact(compact)
-  recentRaw = JSON.stringify(recent)
-}
-
-await writeFile(resolve(targetDir, 'posts.recent.json'), recentRaw)
+// Always derive public/data/posts.recent.json directly from data/posts.min.json
+// during build so likes/text/translations/prefixHash stay 100% in sync even when
+// totalPosts did not change.
+const recent = buildRecentFromCompact(compact)
+await writeFile(resolve(targetDir, 'posts.recent.json'), JSON.stringify(recent))
 
 if (meta.recentCount !== recent.posts.length) {
   meta.recentCount = recent.posts.length
@@ -56,4 +39,4 @@ if (meta.recentCount !== recent.posts.length) {
   await writeFile(resolve(targetDir, 'meta.json'), metaRaw)
 }
 
-console.log(`Synced 3 data file(s) to public/data (recent=${recent.posts.length})`)
+console.log(`Synced 3 data file(s) to public/data (recent=${recent.posts.length}, prefixHash=${recent.prefixHash})`)

@@ -5,6 +5,55 @@
 export const RECENT_TAIL_COUNT = 250
 const TOP_PER_WINDOW = 12
 
+// Deterministic 32-bit FNV-1a hash over compact posts[0 .. count - 1].
+// Detects any edit, translation, like/rating update, or BR re-extraction to
+// posts older than tailStartId so mergeRecentIntoCompact() falls back to full
+// posts.min.json instead of persisting a stale prefix in IndexedDB.
+export function hashCompactPrefix(compactPosts, count) {
+  let h = 0x811c9dc5
+  const mixInt = (n) => {
+    const v = Number.isFinite(n) ? (n | 0) : 0
+    h ^= v & 0xff
+    h = Math.imul(h, 0x01000193)
+    h ^= (v >>> 8) & 0xff
+    h = Math.imul(h, 0x01000193)
+    h ^= (v >>> 16) & 0xff
+    h = Math.imul(h, 0x01000193)
+    h ^= (v >>> 24) & 0xff
+    h = Math.imul(h, 0x01000193)
+  }
+  const mixStr = (s) => {
+    if (!s) { mixInt(0); return }
+    const str = String(s)
+    mixInt(str.length)
+    for (let i = 0; i < str.length; i++) {
+      h ^= str.charCodeAt(i)
+      h = Math.imul(h, 0x01000193)
+    }
+  }
+
+  const end = Math.min(count, compactPosts?.length || 0)
+  mixInt(end)
+  for (let i = 0; i < end; i++) {
+    const p = compactPosts[i]
+    if (!p) continue
+    mixStr(p.i)
+    mixInt(p.t)
+    mixInt(p.l || 0)
+    mixInt(p.r ?? 0)
+    mixInt(p.ba ?? -1)
+    mixInt(p.bb ?? -1)
+    mixInt(p.sr ?? -1)
+    mixInt(p.p?.length || 0)
+    mixInt(p.vd?.length || 0)
+    mixStr(p.x)
+    mixStr(p.te)
+    mixStr(p.ts)
+    if (p.rm) mixStr(JSON.stringify(p.rm))
+  }
+  return (h >>> 0).toString(16).padStart(8, '0')
+}
+
 function createInterner() {
   const map = new Map()
   const intern = (value) => {
@@ -114,6 +163,8 @@ export function buildRecentFromCompact(compactData, { tailCount = RECENT_TAIL_CO
   }
 
   const tail = allPosts.slice(-tailCount)
+  const prefixCount = allPosts.length - tail.length
+  const prefixHash = hashCompactPrefix(allPosts, prefixCount)
   const tailIds = new Set(tail.map((p) => p.i))
   const topExtras = collectTopExtras(allPosts, tailIds)
 
@@ -133,6 +184,7 @@ export function buildRecentFromCompact(compactData, { tailCount = RECENT_TAIL_CO
     totalPosts: allPosts.length,
     totalAuthors: authorSet.size,
     tailStartId: recentPosts.length ? recentPosts[0].i : null,
+    prefixHash,
     avatars: [...avatars.map.keys()],
     authors: [...authors.map.keys()],
     regData: [...regData.map.keys()],

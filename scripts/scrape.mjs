@@ -1085,7 +1085,7 @@ async function main() {
     posts: merged,
     meta,
     writeCompact: true,
-    gitFiles: ['data/posts.json', 'data/meta.json', 'data/posts.min.json'],
+    gitFiles: ['data/posts.json', 'data/meta.json', 'data/posts.min.json', 'data/posts.recent.json'],
     commitMessage: msg,
   })
 }

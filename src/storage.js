@@ -1,5 +1,6 @@
 import { CACHE_KEY, CACHE_TTL } from './cacheConfig.js'
 import { safeHttpUrl } from './utils.js'
+import { hashCompactPrefix } from '../scripts/lib/compact-posts.mjs'
 
 const IDB_NAME = 'rpt_cache_db'
 const IDB_STORE = 'cache'
@@ -61,8 +62,23 @@ function readIdbCache() {
   return Promise.race([read, timeout]).finally(() => clearTimeout(timer))
 }
 
-function writeIdbCache(record, { clearLocalStorage = false } = {}) {
-  if (!hasIndexedDb()) return
+let pendingIdbWrite = null
+let idbFlushHandle = null
+let idbFlushWired = false
+
+function flushPendingIdbWrite() {
+  if (idbFlushHandle != null) {
+    if (typeof cancelIdleCallback === 'function' && idbFlushHandle.idle) {
+      cancelIdleCallback(idbFlushHandle.id)
+    } else {
+      clearTimeout(idbFlushHandle.id)
+    }
+    idbFlushHandle = null
+  }
+  const job = pendingIdbWrite
+  pendingIdbWrite = null
+  if (!job || !hasIndexedDb()) return
+  const { record, clearLocalStorage } = job
   openIdb().then((db) => {
     if (!db) return
     try {
@@ -80,9 +96,41 @@ function writeIdbCache(record, { clearLocalStorage = false } = {}) {
   }).catch(() => {})
 }
 
+function wireIdbFlushListeners() {
+  if (idbFlushWired || typeof window === 'undefined') return
+  idbFlushWired = true
+  window.addEventListener?.('pagehide', flushPendingIdbWrite)
+  if (typeof document !== 'undefined') {
+    document.addEventListener?.('visibilitychange', () => {
+      if (document.hidden) flushPendingIdbWrite()
+    })
+  }
+}
+
+function writeIdbCache(record, { clearLocalStorage = false } = {}) {
+  if (!hasIndexedDb()) return
+  // Defer the multi-MB structuredClone inside IDB put() off the critical
+  // render/hydration frame; coalesce rapid writes and flush on pagehide.
+  const prevClear = pendingIdbWrite?.clearLocalStorage || false
+  pendingIdbWrite = { record, clearLocalStorage: clearLocalStorage || prevClear }
+  wireIdbFlushListeners()
+  if (idbFlushHandle != null) return
+  if (typeof requestIdleCallback === 'function') {
+    idbFlushHandle = {
+      idle: true,
+      id: requestIdleCallback(() => { idbFlushHandle = null; flushPendingIdbWrite() }, { timeout: 2000 }),
+    }
+  } else {
+    const id = setTimeout(() => { idbFlushHandle = null; flushPendingIdbWrite() }, 150)
+    id.unref?.()
+    idbFlushHandle = { idle: false, id }
+  }
+}
+
 const DEFAULT_REPO = 'loremcdmx/romeoprotracker'
 const IS_TEST = import.meta.env.MODE === 'test'
 const JSON_FETCH_TIMEOUT_MS = IS_TEST ? 300 : 6500
+const BOOTSTRAP_TIMEOUT_MS = IS_TEST ? 150 : 1800
 // Budget for reading the body once the response headers are in. The multi-MB
 // posts payload needs far longer than the headers do on a slow link, but a body
 // that stops arriving must still end in a timeout instead of hanging forever.
@@ -365,6 +413,10 @@ export function mergeRecentIntoCompact(baseCompact, recent, targetMeta = null) {
   }
   if (tailIdx === -1) return null
   if (recent.totalPosts != null && tailIdx + recent.posts.length !== recent.totalPosts) return null
+  // Verify the older prefix before tailStartId did not change (reextract,
+  // translate, full-scan edits/likes, older BR retry). On mismatch, fall back
+  // to downloading full posts.min.json instead of persisting a stale prefix.
+  if (recent.prefixHash != null && hashCompactPrefix(basePosts, tailIdx) !== recent.prefixHash) return null
 
   const buildDict = (list) => {
     const arr = Array.isArray(list) ? [...list] : []
@@ -435,14 +487,9 @@ function expandRecentPayload(recent, meta, source) {
       posts: recent.topPosts,
     })
     : []
-  let posts = tailPosts
-  if (topExpanded.length) {
-    const seen = new Set(tailPosts.map((p) => p.id))
-    const extras = topExpanded.filter((p) => !seen.has(p.id))
-    if (extras.length) posts = extras.concat(tailPosts)
-  }
   return {
-    posts,
+    posts: tailPosts,
+    topPosts: topExpanded,
     meta: { ...(meta || {}) },
     source: source || null,
     stale: false,
@@ -471,7 +518,7 @@ function inflateCachedPayload(cache) {
   }
 }
 
-async function fetchJson(url, timeoutMs = JSON_FETCH_TIMEOUT_MS, externalSignal = null, bodyTimeoutMs = timeoutMs, onHeaders = null) {
+async function fetchJson(url, timeoutMs = JSON_FETCH_TIMEOUT_MS, externalSignal = null, bodyTimeoutMs = timeoutMs, onHeaders = null, cacheMode = 'no-cache') {
   const controller = typeof AbortController === 'undefined' ? null : new AbortController()
   const onExternalAbort = () => controller?.abort()
   if (externalSignal) {
@@ -498,7 +545,7 @@ async function fetchJson(url, timeoutMs = JSON_FETCH_TIMEOUT_MS, externalSignal 
   // in-flight load behind it) pending forever.
   arm(timeoutMs)
   const load = (async () => {
-    const response = await fetch(url, { cache: 'no-cache', signal: controller?.signal })
+    const response = await fetch(url, { cache: cacheMode, signal: controller?.signal })
     if (done || controller?.signal?.aborted) {
       throw new Error(`Aborted loading ${url}`)
     }
@@ -1063,6 +1110,11 @@ function hydrateFullInBackground(sameOriginBase, sameMeta) {
       const current = getCache()
       if (!current || hasPayloadAdvanced(bestPayload, current) || parseTimestamp(bestPayload.meta?.lastScrapeRun) > parseTimestamp(current.meta?.lastScrapeRun)) {
         notifyFresher(inflateCachedPayload(setCache(bestPayload)))
+      } else if (!deliveredSame) {
+        // Another tab already persisted an equal/fresher full archive while
+        // this tab was still on the partial bootstrap: deliver it so this tab
+        // exits `isPartial` cleanly.
+        notifyFresher(inflateCachedPayload(current))
       }
     }
   })()
@@ -1076,8 +1128,19 @@ function hydrateFullInBackground(sameOriginBase, sameMeta) {
 
 async function loadPublicData({ staleWhileRevalidate = false, progressive = false } = {}) {
   let cached = getCache()
+  // Fast exit before awaiting IndexedDB when a cold progressive bootstrap is
+  // already hydrating in the background.
+  if (!cached && backgroundActive && bootstrapPayload) {
+    return bootstrapPayload
+  }
   if ((!cached || cached.stale) && hasIndexedDb() && !memoryCache?.fromIdb) {
     const idbRecord = await readIdbCache()
+    // Re-read synchronous cache after awaiting IDB in case background SWR or
+    // hydration completed while the IDB transaction was in flight.
+    const latestCached = getCache()
+    if (latestCached && (!cached || hasPayloadAdvanced(latestCached, cached) || latestCached !== cached)) {
+      cached = latestCached
+    }
     if (idbRecord && (!cached || hasPayloadAdvanced(idbRecord, cached))) {
       const age = Date.now() - idbRecord.ts
       idbRecord.stale = !(age >= -CLOCK_SKEW_TOLERANCE_MS && age < CACHE_TTL)
@@ -1115,24 +1178,26 @@ async function loadPublicData({ staleWhileRevalidate = false, progressive = fals
     if (revalidated) return revalidated.payload
   }
 
-  // Cold load with no cache: try fast progressive bootstrap from the tiny
-  // preloaded meta.json + posts.recent.json (~50 KB total), then hydrate the
-  // full archive in the background without blocking first paint.
+  // Cold load with no cache: fetch same-origin meta.json + posts.recent.json
+  // in parallel under a tight timeout (~2.5s), then hydrate the full archive
+  // in the background without blocking first paint. Using cache:'default' on
+  // the preloaded meta.json lets Blink reuse <link rel="preload"> cleanly
+  // (Vercel sends max-age=0, must-revalidate so freshness is preserved).
   let preloadedMetas = null
   if (!cachedPayload && progressive && fresherListeners.size > 0) {
     const sameOriginBase = getSameOriginBase()
     if (sameOriginBase && getDataBases().includes(sameOriginBase)) {
-      const sameMeta = await fetchJson(`${sameOriginBase}/meta.json`, JSON_FETCH_TIMEOUT_MS).catch(() => null)
+      const [sameMeta, recent] = await Promise.all([
+        fetchJson(`${sameOriginBase}/meta.json`, BOOTSTRAP_TIMEOUT_MS, null, BOOTSTRAP_TIMEOUT_MS, null, 'default').catch(() => null),
+        fetchJson(`${sameOriginBase}/posts.recent.json`, BOOTSTRAP_TIMEOUT_MS).catch(() => null),
+      ])
       if (sameMeta && typeof sameMeta === 'object') {
         preloadedMetas = new Map([[sameOriginBase, sameMeta]])
-        if (sameMeta.recentCount > 0) {
-          const recent = await fetchJson(`${sameOriginBase}/posts.recent.json`, JSON_FETCH_TIMEOUT_MS).catch(() => null)
-          if (recent && Array.isArray(recent.posts) && recent.posts.length > 0) {
-            const partial = expandRecentPayload(recent, sameMeta, sameOriginBase)
-            bootstrapPayload = partial
-            hydrateFullInBackground(sameOriginBase, sameMeta)
-            return partial
-          }
+        if (sameMeta.recentCount > 0 && recent && Array.isArray(recent.posts) && recent.posts.length > 0) {
+          const partial = expandRecentPayload(recent, sameMeta, sameOriginBase)
+          bootstrapPayload = partial
+          hydrateFullInBackground(sameOriginBase, sameMeta)
+          return partial
         }
       }
     }
@@ -1153,7 +1218,8 @@ async function loadPublicData({ staleWhileRevalidate = false, progressive = fals
   }
 
   freshestNetworkPayload = withHeartbeat(freshestNetworkPayload, heartbeat)
-  const freshestPayload = selectFreshestPayload(freshestNetworkPayload, cached)
+  const latestBeforeWrite = getCache() || cached
+  const freshestPayload = selectFreshestPayload(freshestNetworkPayload, latestBeforeWrite)
 
   if (freshestNetworkPayload && freshestPayload === freshestNetworkPayload) {
     const inflated = inflateCachedPayload(setCache(freshestPayload))
@@ -1162,14 +1228,15 @@ async function loadPublicData({ staleWhileRevalidate = false, progressive = fals
   }
 
   if (background) deliverLateSources(background)
+  if (latestBeforeWrite) return inflateCachedPayload(latestBeforeWrite)
   if (cachedPayload) return cachedPayload
 
   throw lastError || new Error('Failed to load tracker data from every configured source')
 }
 
-// `onFresher(payload)` is called at most once per load, later, when a source
-// that was structurally ahead of the resolved payload finishes downloading
-// (or when a progressive bootstrap hydrates to the full archive).
+// `onFresher(payload)` is called later whenever a structurally newer source or
+// background full-archive hydration finishes (may fire up to twice on a cold
+// progressive load if same-origin hydrates first and raw full fallback follows).
 export function fetchPublicData({ onFresher = null, staleWhileRevalidate = false, progressive = false } = {}) {
   if (typeof onFresher === 'function') fresherListeners.add(onFresher)
   // Initial mount, visibility changes and manual refresh can overlap. Share

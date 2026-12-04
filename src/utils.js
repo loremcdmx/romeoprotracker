@@ -130,14 +130,16 @@ const _warsawFmt = new Intl.DateTimeFormat('en-GB', {
   year: 'numeric', month: '2-digit', day: '2-digit',
   hour: '2-digit', minute: '2-digit', hour12: false,
 })
-// Europe/Warsaw UTC offset (+3600s CET / +7200s CEST) is constant within any
-// UTC hour (DST changes occur on exact UTC hours). Caching offset per UTC hour
-// avoids calling Intl.DateTimeFormat.formatToParts 9,700+ times while staying
-// 100% faithful to IANA timezone data for every date and DST transition.
+// Europe/Warsaw UTC offset (+3600s CET / +7200s CEST) changes only twice a
+// year on exact UTC hours. Probing UTC-week boundaries first lets 50/52 weeks
+// share a single constant offset (cutting cold Intl.DateTimeFormat calls from
+// ~3,500 to ~80), falling back to per-UTC-hour caching during DST-change weeks
+// while staying 100% faithful to IANA timezone data for every date.
 const _warsawHourOffsetCache = new Map()
+const _warsawWeekOffsetCache = new Map()
 const _MAX_OFFSET_CACHE = 20000
-function _warsawOffsetSec(tsSec) {
-  const hourBucket = Math.floor(tsSec / 3600)
+const _WEEK_SEC = 7 * 86400
+function _probeWarsawHourOffset(hourBucket) {
   let offset = _warsawHourOffsetCache.get(hourBucket)
   if (offset !== undefined) return offset
   const baseSec = hourBucket * 3600
@@ -155,6 +157,21 @@ function _warsawOffsetSec(tsSec) {
   if (_warsawHourOffsetCache.size >= _MAX_OFFSET_CACHE) _warsawHourOffsetCache.clear()
   _warsawHourOffsetCache.set(hourBucket, offset)
   return offset
+}
+function _warsawOffsetSec(tsSec) {
+  const weekBucket = Math.floor(tsSec / _WEEK_SEC)
+  let weekOffset = _warsawWeekOffsetCache.get(weekBucket)
+  if (weekOffset === undefined) {
+    const startHour = weekBucket * 168
+    const endHour = startHour + 167
+    const a = _probeWarsawHourOffset(startHour)
+    const b = _probeWarsawHourOffset(endHour)
+    weekOffset = a === b ? a : null
+    if (_warsawWeekOffsetCache.size >= 4000) _warsawWeekOffsetCache.clear()
+    _warsawWeekOffsetCache.set(weekBucket, weekOffset)
+  }
+  if (weekOffset !== null) return weekOffset
+  return _probeWarsawHourOffset(Math.floor(tsSec / 3600))
 }
 const _pad2 = n => (n < 10 ? '0' + n : String(n))
 export function warsawParts(timestamp) {

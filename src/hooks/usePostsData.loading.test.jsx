@@ -13,12 +13,13 @@ const payload = (ids, meta = {}) => ({
 })
 
 function Probe() {
-  const { posts, loading, isPartial, totalAuthors, newPostIds, meta } = usePostsData()
+  const { posts, topPosts, loading, isPartial, totalAuthors, newPostIds, meta } = usePostsData()
   return (
     <div>
       <output data-testid="loading">{String(loading)}</output>
       <output data-testid="partial">{String(isPartial)}</output>
       <output data-testid="authors">{String(totalAuthors ?? '')}</output>
+      <output data-testid="top">{(topPosts || []).map((post) => post.id).join(',')}</output>
       <output data-testid="ids">{posts.map((post) => post.id).join(',')}</output>
       <output data-testid="new">{newPostIds.join(',')}</output>
       <output data-testid="total">{String(meta?.totalPosts ?? '')}</output>
@@ -91,7 +92,7 @@ describe('usePostsData: a source that arrives after the first render', () => {
     expect(() => onFresher(payload(['a', 'b']))).not.toThrow()
   })
 
-  it('hydrating full archive over a partial bootstrap tracks only genuinely newer posts as unseen', async () => {
+  it('hydrating full archive over a partial bootstrap tracks same-second & newer posts, clears topPosts, and handles follow-up raw updates', async () => {
     let onFresher
     fetchPublicData.mockImplementation((options) => {
       onFresher = options?.onFresher
@@ -99,6 +100,9 @@ describe('usePostsData: a source that arrives after the first render', () => {
         posts: [
           { id: 'p3', author: 'Other', timestamp: 300 },
           { id: 'p4', author: 'Other', timestamp: 400 },
+        ],
+        topPosts: [
+          { id: 'p1', author: 'Other', timestamp: 100, likes: 500 },
         ],
         meta: { startBankroll: 10000, totalTournaments: 0, brHistory: [], totalPosts: 4 },
         partial: true,
@@ -108,12 +112,19 @@ describe('usePostsData: a source that arrives after the first render', () => {
     render(<Probe />)
     await flush()
 
+    // Initial mount plumbs SWR + progressive flags
+    expect(fetchPublicData.mock.calls[0][0]).toMatchObject({
+      staleWhileRevalidate: true,
+      progressive: true,
+    })
     expect(text('loading')).toBe('false')
     expect(text('partial')).toBe('true')
     expect(text('authors')).toBe('123')
+    expect(text('top')).toBe('p1')
     expect(text('ids')).toBe('p3,p4')
     expect(text('new')).toBe('')
 
+    // First hydration: older historical posts p1, p2 hydrate silently; same-second p4b & newer p5 surface
     await act(async () => {
       onFresher({
         posts: [
@@ -121,16 +132,34 @@ describe('usePostsData: a source that arrives after the first render', () => {
           { id: 'p2', author: 'Other', timestamp: 200 },
           { id: 'p3', author: 'Other', timestamp: 300 },
           { id: 'p4', author: 'Other', timestamp: 400 },
+          { id: 'p4b', author: 'Other', timestamp: 400 },
           { id: 'p5', author: 'Other', timestamp: 500 },
         ],
-        meta: { startBankroll: 10000, totalTournaments: 0, brHistory: [], totalPosts: 5 },
+        meta: { startBankroll: 10000, totalTournaments: 0, brHistory: [], totalPosts: 6 },
       })
     })
 
     expect(text('partial')).toBe('false')
     expect(text('authors')).toBe('')
-    expect(text('ids')).toBe('p1,p2,p3,p4,p5')
-    // Older historical posts p1, p2 hydrated silently; only genuinely newer p5 is flagged.
-    expect(text('new')).toBe('p5')
+    expect(text('top')).toBe('')
+    expect(text('ids')).toBe('p1,p2,p3,p4,p4b,p5')
+    expect(text('new')).toBe('p4b,p5')
+
+    // Second onFresher (e.g. raw full fallback after same-origin hydration) tracks newly added p6 too
+    await act(async () => {
+      onFresher({
+        posts: [
+          { id: 'p1', author: 'Other', timestamp: 100 },
+          { id: 'p2', author: 'Other', timestamp: 200 },
+          { id: 'p3', author: 'Other', timestamp: 300 },
+          { id: 'p4', author: 'Other', timestamp: 400 },
+          { id: 'p4b', author: 'Other', timestamp: 400 },
+          { id: 'p5', author: 'Other', timestamp: 500 },
+          { id: 'p6', author: 'Other', timestamp: 600 },
+        ],
+        meta: { startBankroll: 10000, totalTournaments: 0, brHistory: [], totalPosts: 7 },
+      })
+    })
+    expect(text('new')).toBe('p4b,p5,p6')
   })
 })

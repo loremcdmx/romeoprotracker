@@ -75,6 +75,7 @@ export function usePostsData() {
   const [loading, setLoading] = useState(true)
   const [isPartial, setIsPartial] = useState(false)
   const [totalAuthors, setTotalAuthors] = useState(null)
+  const [topPosts, setTopPosts] = useState(null)
   const [error, setError] = useState(null)
   const [newPostIds, setNewPostIds] = useState([])
 
@@ -82,7 +83,13 @@ export function usePostsData() {
   // fresher source of the first load, so both behave the same: unseen posts
   // are tracked, nothing flashes and `loading` is not touched.
   const applyPayload = useCallback((payload, { silent }) => {
-    const { posts: nextPosts = [], meta: nextMeta = {}, partial = false, totalAuthors: nextTotalAuthors = null } = payload
+    const {
+      posts: nextPosts = [],
+      topPosts: nextTopPosts = null,
+      meta: nextMeta = {},
+      partial = false,
+      totalAuthors: nextTotalAuthors = null,
+    } = payload
 
     // Storage preserves these references only for the same cached payload.
     // Timestamp/count signatures alone miss bankroll-history corrections
@@ -107,16 +114,18 @@ export function usePostsData() {
       knownIdsRef.current = new Set(nextPosts.map((post) => post.id))
       setIsPartial(true)
       setTotalAuthors(Number.isFinite(nextTotalAuthors) ? nextTotalAuthors : null)
+      setTopPosts(Array.isArray(nextTopPosts) && nextTopPosts.length ? nextTopPosts : null)
     } else if (wasPartialRef.current) {
       // Full archive hydration over an initial progressive recent-posts
       // bootstrap: older historical posts hydrate silently, while any post
-      // genuinely newer than the bootstrap watermark still surfaces as unseen.
+      // genuinely newer than (or posted in the same second as) the bootstrap
+      // watermark still surfaces as unseen.
       const watermark = partialMaxTsRef.current
       const freshIds = []
       const nextKnown = new Set()
       for (let i = 0; i < nextPosts.length; i++) {
         const post = nextPosts[i]
-        if (!knownIdsRef.current.has(post.id) && (post.timestamp || 0) > watermark) {
+        if (!knownIdsRef.current.has(post.id) && (post.timestamp || 0) >= watermark) {
           freshIds.push(post.id)
         } else {
           nextKnown.add(post.id)
@@ -127,6 +136,7 @@ export function usePostsData() {
       partialMaxTsRef.current = 0
       setIsPartial(false)
       setTotalAuthors(null)
+      setTopPosts(null)
       if (freshIds.length) {
         setNewPostIds((prev) => {
           if (prev.length === freshIds.length && prev.every((id, i) => id === freshIds[i])) return prev
@@ -254,6 +264,7 @@ export function usePostsData() {
 
   return {
     posts,
+    topPosts,
     meta,
     loading,
     isPartial,
