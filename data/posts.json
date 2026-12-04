@@ -187458,7 +187458,7 @@
     "date": "2 декабря, 16:23",
     "timestamp": 1796228614,
     "text": "[QUOTE]M45PL|M45PL @ 02.12.26\nНу ты тоже не шаришь. Вобще то надо так:\n\nВ тот турнир, который выйграешь, в тот играешь, а в тот который не выйграешь, тот не играешь[/QUOTE]Да вы все не шарите. В тот турнир который выиграешь-играешь от себя, в тот турнир который не выиграешь-продаешь 100% доли с кэфом 2",
-    "likes": 36,
+    "likes": 37,
     "images": [],
     "videos": [],
     "brBefore": null,
@@ -187746,7 +187746,7 @@
     "date": "3 декабря, 14:54",
     "timestamp": 1796306056,
     "text": "[QUOTE]Zero07|Zero07 @ 03.12.26\nЧто обнулиться раньше банкрол Романа или Биткойн ?[/QUOTE]наше терпение от чтения глаголов с мягким знаком, где не надо!",
-    "likes": 22,
+    "likes": 23,
     "images": [],
     "videos": [],
     "brBefore": null,
@@ -187899,5 +187899,59 @@
     "brAfter": null,
     "sessionResult": null,
     "url": "https://forum.gipsyteam.ru/index.php?viewtopic=181676&view=findpost&p=8338236"
+  },
+  {
+    "id": "8338237",
+    "author": "Romeopro",
+    "avatar": "https://www.gipsyteam.ru/upload/Avatar/default/2/6/6/26670.jpg",
+    "rating": 25973,
+    "msgCount": 4297,
+    "regData": "16 лет на сайте",
+    "date": "4 декабря, 04:58",
+    "timestamp": 1796356692,
+    "text": "Day 223:",
+    "likes": 0,
+    "images": [
+      "https://static-forum.gipsyteam.ru/monthly_12_2026/post-6195-1796356690c094_thumb.webp"
+    ],
+    "videos": [],
+    "brBefore": 583538,
+    "brAfter": 580191,
+    "sessionResult": -3347,
+    "url": "https://forum.gipsyteam.ru/index.php?viewtopic=181676&view=findpost&p=8338237",
+    "rooms": {
+      "before": {
+        "gg": 582101,
+        "ps": 1188,
+        "king": 232,
+        "coin": 17,
+        "lux": 0
+      },
+      "after": {
+        "gg": 578754,
+        "ps": 1188,
+        "king": 232,
+        "coin": 17,
+        "lux": 0
+      }
+    }
+  },
+  {
+    "id": "8338238",
+    "author": "rave2206",
+    "avatar": "https://www.gipsyteam.ru/upload/Avatar/default/1/7/3/5/173506.webp",
+    "rating": 2548,
+    "msgCount": 863,
+    "regData": "11 лет на сайте",
+    "date": "4 декабря, 05:03",
+    "timestamp": 1796357020,
+    "text": "чет вяло пошло",
+    "likes": 0,
+    "images": [],
+    "videos": [],
+    "brBefore": null,
+    "brAfter": null,
+    "sessionResult": null,
+    "url": "https://forum.gipsyteam.ru/index.php?viewtopic=181676&view=findpost&p=8338238"
   }
 ]
