@@ -2,10 +2,10 @@
   "bankroll": 580191,
   "startBankroll": 10000,
   "targetBankroll": 10000000,
-  "day": 223,
+  "day": 224,
   "status": "active",
-  "lastUpdated": "2026-12-04T04:05:16.543Z",
-  "totalPosts": 9930,
+  "lastUpdated": "2026-12-07T04:24:49.951Z",
+  "totalPosts": 9931,
   "scrapedPages": 0,
   "chronicle": [],
   "authorName": "Romeopro",
@@ -6088,8 +6088,8 @@
     }
   ],
   "totalTournaments": 47905,
-  "lastScrapeRun": "2026-12-07T04:13:08.717Z",
-  "postsChangedAt": "2026-12-07T04:13:08.748Z",
-  "postsHash": "9c5f6db600809fd0521d6666e2a709a660d8780a",
+  "lastScrapeRun": "2026-12-07T04:24:49.951Z",
+  "postsChangedAt": "2026-12-07T04:24:49.992Z",
+  "postsHash": "9ee78307ae0dd0d0d011ca362b10622cbad276fd",
   "recentCount": 250
 }
