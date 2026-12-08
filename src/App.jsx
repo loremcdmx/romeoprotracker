@@ -1064,6 +1064,29 @@ function buildMarathonPoints(posts, meta, startBR) {
     }))
 }
 
+// A refreshed meta object almost always carries the same bankroll history. Reuse the
+// previous points array when every point is unchanged, so the chart geometry (label
+// placement, ~150 ms at 4x CPU) is not rebuilt for an identical chart.
+export function sameMarathonPoints(a, b) {
+  if (a === b) return true
+  if (!a || !b || a.length !== b.length) return false
+  for (let i = 0; i < a.length; i++) {
+    const x = a[i], y = b[i]
+    const keys = Object.keys(x)
+    if (keys.length !== Object.keys(y).length) return false
+    for (const k of keys) {
+      const u = x[k], v = y[k]
+      if (u === v || (Number.isNaN(u) && Number.isNaN(v))) continue
+      if (u && v && typeof u === 'object' && typeof v === 'object' && JSON.stringify(u) === JSON.stringify(v)) continue
+      return false
+    }
+  }
+  return true
+}
+
+// Test seam: how many times the session chart geometry was rebuilt. Inert in production (one increment).
+export const marathonGeomBuilds = { count: 0 }
+
 const MarathonChart = memo(function MarathonChart(props) {
   const [grouping, persistGrouping] = usePersistentState('rpt_marathon_grouping', 'sessions', {
     serialize:String,
@@ -1078,7 +1101,22 @@ const MarathonChart = memo(function MarathonChart(props) {
     if (restoreControlFocus.current) document.getElementById('marathon-grouping')?.focus()
     restoreControlFocus.current = false
   }, [grouping])
-  const allPoints = useMemo(() => normalizeMarathonDistance(buildMarathonPoints(props.posts, props.meta, props.startBR)), [props.posts, props.meta, props.startBR])
+  const builtPoints = useMemo(() => normalizeMarathonDistance(buildMarathonPoints(props.posts, props.meta, props.startBR)), [props.posts, props.meta, props.startBR])
+  // The week/month window cuts at Date.now() whenever allPoints changes, so an equal-content
+  // array is reused only inside a 10-minute bucket: the window still moves at least that often.
+  // The decision is taken once per built array (`built`), i.e. once per payload: a re-render
+  // for any other reason (theme, language, resize) keeps the array it already has, as it
+  // did before this reuse existed. `points` is always content-equal to `builtPoints`.
+  const bucket = Math.floor(Date.now() / 600000)
+  const stablePoints = useRef(null)
+  if (stablePoints.current === null) stablePoints.current = { points: builtPoints, built: builtPoints, bucket }
+  const stable = stablePoints.current
+  if (stable.built !== builtPoints) {
+    stablePoints.current = stable.bucket === bucket && sameMarathonPoints(stable.points, builtPoints)
+      ? { points: stable.points, built: builtPoints, bucket: stable.bucket }
+      : { points: builtPoints, built: builtPoints, bucket }
+  }
+  const allPoints = stablePoints.current.points
   return grouping === 'months'
     ? <MonthlyMarathonChart {...props} allPoints={allPoints} grouping={grouping} setGrouping={setGrouping}/>
     : <SessionMarathonChart {...props} allPoints={allPoints} grouping={grouping} setGrouping={setGrouping}/>
@@ -1257,6 +1295,7 @@ const SessionMarathonChart = memo(function SessionMarathonChart({ allPoints, sta
   // hovering across points only updates tooltip state instead of re-solving layout.
   const chartGeom = useMemo(() => {
     if (!points.length) return null
+    marathonGeomBuilds.count++
   // On mobile the SVG is authored close to the width it actually renders at
   // (~340px), so one user unit ≈ one CSS px and the axis labels keep their
   // intended size. A wider canvas (the old 520) got scaled down to ~0.66,
