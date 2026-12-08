@@ -1029,6 +1029,12 @@ const skewFullRetried = new Set()
 //    delta could be applied. An archive that still lags is not taken.
 // Only records marked by setCache are touched: an unmarked record (written by
 // an older version, or from a consistent pair) is never "repaired".
+//
+// A delta is taken only if it appends (appendsToCached). A shorter archive
+// can also be the NEWER side: a post was removed and meta.json has not caught
+// up yet. The old delta still merges cleanly into it and would bring the
+// removed post back; that record is left to the normal path, which replaces
+// it when the meta catches up.
 async function healSkewedCache(cached, probe, knownMetas) {
   const since = cached?.skewedAt
   if (!Number.isFinite(since)) return null
@@ -1040,7 +1046,7 @@ async function healSkewedCache(cached, probe, knownMetas) {
     .sort((x, y) => Number(x === rawBase) - Number(y === rawBase))
   for (const base of bases) {
     const delta = await tryDeltaDownload(base, cached.compact, knownMetas.get(base))
-    if (delta) return delta
+    if (delta && appendsToCached(cached.compact, delta.compact)) return delta
   }
   if (age < SKEW_FULL_RETRY_MS || skewFullRetried.has(since)) return null
   skewFullRetried.add(since)
@@ -1049,6 +1055,18 @@ async function healSkewedCache(cached, probe, knownMetas) {
     if (full && !full.skewed) return full
   }
   return null
+}
+
+// True when `healed` is the cached archive plus posts after its last one:
+// every cached post keeps its position and nothing is inserted before the end.
+function appendsToCached(cachedCompact, healedCompact) {
+  const before = cachedCompact?.posts
+  const after = healedCompact?.posts
+  if (!Array.isArray(before) || !Array.isArray(after) || after.length <= before.length) return false
+  for (let i = 0; i < before.length; i++) {
+    if (String(after[i]?.i) !== String(before[i]?.i)) return false
+  }
+  return true
 }
 
 async function revalidateStaleCache(cached) {

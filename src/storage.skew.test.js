@@ -321,6 +321,36 @@ describe('meta.json and posts files from two different commits (CDN skew)', () =
     expect(log.every(isMeta)).toBe(true)
   })
 
+  it('a pruned post is not brought back: old meta and old delta with the newer, shorter archive', async () => {
+    const { fetchPublicData } = await loadStorage()
+    // Post 3 was removed. The archive on the edge is already the new one
+    // (4 posts); meta.json and posts.recent.json are still the old pair that
+    // counts 5. The archive is shorter than the meta says, so the record is
+    // marked, but the cached side is the NEWER one here: merging the old
+    // delta (it applies cleanly, post 3 sits inside its tail) would bring the
+    // removed post back until the meta catches up.
+    const PRUNED_MIN = { ...OLD_MIN, posts: OLD_MIN.posts.filter((post) => post.i !== '3') }
+    const oldMeta = { ...OLD, recentCount: 4 }
+    const prunedMeta = { ...NEW, totalPosts: 4, recentCount: 3 }
+    let raw = { meta: oldMeta, recent: recentOf(OLD_MIN, 4), min: PRUNED_MIN }
+    const { fetchSpy } = routedFetch(() => ({ same: null, raw }))
+    vi.stubGlobal('fetch', fetchSpy)
+
+    const first = await poll(fetchPublicData)
+    expect(ids(first)).toEqual(['1', '2', '4', '5'])
+
+    for (let k = 0; k < 4; k++) {
+      await vi.advanceTimersByTimeAsync(2 * MIN)
+      expect(ids(await poll(fetchPublicData))).toEqual(['1', '2', '4', '5'])
+    }
+
+    raw = { meta: prunedMeta, recent: recentOf(PRUNED_MIN), min: PRUNED_MIN }
+    await vi.advanceTimersByTimeAsync(2 * MIN)
+    const converged = await poll(fetchPublicData)
+    expect(ids(converged)).toEqual(['1', '2', '4', '5'])
+    expect(converged.meta.totalPosts).toBe(4)
+  })
+
   it('a cache record that was not written from a skewed download is never "repaired" (legacy records, fixtures)', async () => {
     const { fetchPublicData } = await loadStorage()
     // Count differs from meta.totalPosts, but nothing marks it as skewed.
