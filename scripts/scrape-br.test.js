@@ -507,3 +507,62 @@ describe('SCR-3: reextract never wipes before it has results', () => {
     expect(first.brAttempts).toBeUndefined()
   })
 })
+
+describe('an image edited into an already-checked post', () => {
+  const IMG2 = 'https://img.example/post-1b_thumb.webp'
+  // The stored post was checked earlier and had no BR data; the forum page now
+  // shows an extra screenshot (Romeo edited it in).
+  const editedPages = post => pagesFor([{ ...post, images: [IMG, IMG2] }])
+
+  it('a Romeo post without brAfter is queued for BR extraction again and lands in the history', () => {
+    const post = romeoPost({ brChecked: true })
+    const r = run({
+      posts: [post], meta: metaWithHistory(), apiKey: 'k',
+      anthropic: { vision: [{ text: okBr() }] },
+      pages: editedPages(post),
+    })
+    const after = r.posts.find(p => p.id === '20')
+    expect(r.status).toBe(0)
+    expect(after.images).toEqual([IMG, IMG2])
+    expect(r.count('vision')).toBe(1)
+    expect(after.brAfter).toBe(11200)
+    expect(r.meta.brHistory.map(h => h.id)).toEqual(['10', '20'])
+    expect(r.meta.bankroll).toBe(11200)
+  })
+
+  it('a non-Romeo post gaining an image is not sent to BR extraction', () => {
+    const post = storedPost({ id: 20, author: 'Someone', timestamp: NOW, text: 'hi', images: [IMG], brChecked: true })
+    const r = run({
+      posts: [post], meta: metaWithHistory(), apiKey: 'k',
+      anthropic: { vision: [{ text: okBr() }] },
+      pages: editedPages(post),
+    })
+    const after = r.posts.find(p => p.id === '20')
+    expect(r.status).toBe(0)
+    expect(after.images).toEqual([IMG, IMG2])
+    expect(r.count('vision')).toBe(0)
+    expect(after.brChecked).toBe(true)
+    expect(r.meta.brHistory.map(h => h.id)).toEqual(['10'])
+  })
+
+  it('a Romeo post that already has brAfter keeps it and is not re-extracted', () => {
+    const post = romeoPost({ brChecked: true, brBefore: 10500, brAfter: 11200, sessionResult: 700 })
+    const meta = metaWithHistory()
+    meta.brHistory.push({
+      id: '20', date: 'x', timestamp: NOW, brBefore: 10500, brAfter: 11200, sessionResult: 700,
+      rooms: { before: {}, after: {} }, url: 'u', tournaments: 50, totalTournaments: 1500,
+    })
+    meta.bankroll = 11200
+    const r = run({
+      posts: [post], meta, apiKey: 'k',
+      anthropic: { vision: [{ text: okBr({ brBefore: 1, brAfter: 2 }) }] },
+      pages: editedPages(post),
+    })
+    const after = r.posts.find(p => p.id === '20')
+    expect(r.status).toBe(0)
+    expect(after.images).toEqual([IMG, IMG2])
+    expect(r.count('vision')).toBe(0)
+    expect(after.brAfter).toBe(11200)
+    expect(r.meta.brHistory.filter(h => h.id === '20')).toHaveLength(1)
+  })
+})
