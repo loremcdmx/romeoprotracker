@@ -51,6 +51,9 @@ async function mount(meta, { period = 'all', grouping = 'sessions', payload = {}
   fetchPublicData.mockResolvedValue({ posts: [], meta, leaderboards: null, ...payload })
   render(<App />)
   await screen.findByTestId('pace-widget')
+  // Let the load settle before a test hovers or counts: a hover right after the mount is
+  // lost in about 1.5 % of attempts when async work from the load is still pending.
+  await act(async () => {})
 }
 
 // The plotted line: the START point of the week window replaces A, so the marker count alone does not move.
