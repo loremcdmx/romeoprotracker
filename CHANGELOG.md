@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Feed freshness: a reader could be left with a feed that was one post behind, with no "new post" notice, until the next change on the forum. GitHub's CDN caches each data file for 5 minutes on its own, so a new `meta.json` could arrive together with an older `posts.min.json`; the pair was saved as current and every later check saw nothing new. Such a record is now marked and repaired on the next 2-minute check from the small `posts.recent.json` (about 50 KB), with one full download after 5.5 minutes if the small file cannot be applied; attempts stop after 30 minutes. The repair only appends posts, so a post removed from the forum is not brought back. Ordinary loads send the same requests as before.
+- Faster updates on phones: the hash that verifies the cached archive before each small update is about 5 times faster with the same output (Node: about 25 ms to 5 ms for 9,700 posts; the optimization pass measured 163 ms to 17 ms in Chromium at 4x CPU throttle).
+- Marathon chart: a data refresh that changes nothing in the chart no longer re-solves its label layout. It used to run twice on a first visit (once for the quick start, again for the full archive) and again on every refresh; now once. Two visible consequences: an open chart tooltip stays open across such a refresh (it still closes when the chart data changes), and the week/month window moves at most 10 minutes late.
+- Tests: the scraper's re-check of a report whose screenshot was added by a later edit is now covered (bankroll extraction is queued again, a report that already has a bankroll is left alone).
+
 ## 1.14.31 — 2026-12-04
 
 - Fast page load: added a compact `posts.recent.json` bootstrap/delta slice (~41 KB Brotli / ~50 KB gzip — latest 250 posts + separate sidebar top posts + author count + `prefixHash`) synced on build and published by the scraper; cold visits fetch `meta.json` (preloaded) and `posts.recent.json` in parallel under a 2.5 s bootstrap budget to render the dashboard, charts, sidebar and page 1 immediately while hydrating the full 9,800+ post archive in the background.
