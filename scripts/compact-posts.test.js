@@ -78,3 +78,69 @@ describe('compact-posts recent builder', () => {
     }
   })
 })
+
+// Golden values produced by the base (pre-optimization) implementation, v1.14.31. prefixHash is a
+// data contract between the scraper (posts.recent.json) and every client, including clients on an
+// older bundle, so these must never change.
+describe('hashCompactPrefix golden values', () => {
+  const FIXTURE = [
+    { i: '1001', t: 1700000000, l: 5, r: 10, ba: 3, bb: 4, sr: 2, p: [1, 2, 3], vd: [1], x: 'hello', te: 'e', ts: 's', rm: { a: 1, b: [1, 2] } },
+    { i: 1002, t: 1700003600, l: 0, r: 0, ba: 0, bb: 0, sr: 0, p: [], vd: [], x: '' },
+    { i: 0, t: 0 },
+    { i: '', t: 1 },
+    { i: '1003', t: NaN, l: NaN, r: NaN, ba: NaN, bb: NaN, sr: NaN },
+    { i: '1004', t: undefined, l: undefined, r: undefined, ba: undefined, bb: undefined, sr: undefined },
+    { i: '1005', t: null, l: null, r: null, ba: null, bb: null, sr: null },
+    { i: '1006', t: 12.7, l: 3.9, r: 2.5, ba: 1.5, bb: -1.5, sr: 0.9 },
+    { i: '1007', t: -5, l: -1, r: -100, ba: -2, bb: -3, sr: -4 },
+    { i: '1008', t: 2147483648, l: 4294967296, r: 4294967295, ba: 2 ** 40 + 12345, bb: -(2 ** 31) - 1, sr: 2 ** 53 },
+    { i: '1009', t: Infinity, l: -Infinity, r: 1e21, ba: 1e-7, bb: '42', sr: true },
+    { i: '1010', t: 1700007200, x: 'Привет, мир! Ёж', te: 'тест', ts: 'шаблон' },
+    { i: '1011', t: 1700010800, x: 'emoji 😀🎰 and surrogate \ud83d lone \ude00 pairs 𝒳𝒴', te: '🙂', ts: '' },
+    { i: '1012', t: 1, x: 12345, te: 0, ts: 7 },
+    { i: '1013', t: 2, x: { a: 1 }, te: ['a', 'b'], ts: true },
+    { i: '1014', t: 3, x: 'a'.repeat(300), te: undefined, ts: null },
+    { i: '1015', t: 4, p: new Array(5).fill(0), vd: new Array(70000).fill(0), rm: {} },
+    { i: '1016', t: 5, rm: { k: 'ключ 😀', n: null, u: undefined } },
+    null,
+    undefined,
+    { i: '1017', t: 6, p: new Array(300).fill(1), vd: new Array(256).fill(1), x: 'tail', te: 'te', ts: 'ts' },
+    { t: 7 },
+    { i: 99999999999, t: 8, l: 0, r: 0, ba: 0, bb: 0, sr: 0 },
+    { i: '1018', t: 9, rm: 0 },
+    { i: '1019', t: 10, rm: [] },
+  ]
+
+  const GOLDEN = [
+    [FIXTURE, 0, '4b95f515'],
+    [FIXTURE, 1, 'ead49afc'],
+    [FIXTURE, 2, '7204b185'],
+    [FIXTURE, 3, 'ab91e8a8'],
+    [FIXTURE, 5, 'a447a247'],
+    [FIXTURE, 8, '8c658d0a'],
+    [FIXTURE, 12, '8c8a05c3'],
+    [FIXTURE, 17, 'f466d5c2'],
+    [FIXTURE, 18, '049a1dc5'],
+    [FIXTURE, 19, 'd1c37606'],
+    [FIXTURE, 20, 'c3cb4043'],
+    [FIXTURE, 23, 'd0bde6d6'],
+    [FIXTURE, 24, 'ec89a488'],
+    [FIXTURE, 25, 'bbefbed2'],
+    [FIXTURE, 1000, 'bbefbed2'],
+    [FIXTURE, -1, 'e3160fb1'],
+    [FIXTURE, -100, 'd0f310a2'],
+    [null, 5, '4b95f515'],
+    [undefined, 5, '4b95f515'],
+    [[], 5, '4b95f515'],
+    [null, 0, '4b95f515'],
+  ]
+
+  it.each(GOLDEN)('pins the base hash for golden case #%#', (source, count, expected) => {
+    expect(hashCompactPrefix(source, count)).toBe(expected)
+  })
+
+  it('hashes count 0 and an empty array to the empty-input value', () => {
+    expect(hashCompactPrefix([], 0)).toBe('4b95f515')
+    expect(hashCompactPrefix(FIXTURE, 0)).toBe('4b95f515')
+  })
+})
