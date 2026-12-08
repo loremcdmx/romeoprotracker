@@ -189233,7 +189233,7 @@
     "date": "8 декабря, 04:56",
     "timestamp": 1796702216,
     "text": "",
-    "likes": 7,
+    "likes": 8,
     "images": [
       "https://static-forum.gipsyteam.ru/monthly_12_2026/post-55195-179670221393e6.jpg"
     ],
@@ -189278,5 +189278,23 @@
     "brAfter": null,
     "sessionResult": null,
     "url": "https://forum.gipsyteam.ru/index.php?viewtopic=181676&view=findpost&p=8340318"
+  },
+  {
+    "id": "8340326",
+    "author": "АллЫн",
+    "avatar": "https://forum.gipsyteam.com/img/imguser.png",
+    "rating": 2666,
+    "msgCount": 920,
+    "regData": "1 год на сайте",
+    "date": "8 декабря, 10:52",
+    "timestamp": 1796723554,
+    "text": "[QUOTE]capricorn8|capricorn8 @ 08.12.26\nПосмотрел, челика забанили, причина — все пости с ИИ постил. Ем.. такое еше не видел. Смысл в том, что он берёт, копирует сообщение, кидает ИИ и говорит: Дай ответ?[/QUOTE]Это Ромин бот с ггпокера заблудился",
+    "likes": 0,
+    "images": [],
+    "videos": [],
+    "brBefore": null,
+    "brAfter": null,
+    "sessionResult": null,
+    "url": "https://forum.gipsyteam.ru/index.php?viewtopic=181676&view=findpost&p=8340326"
   }
 ]
