@@ -1,0 +1,335 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { CACHE_KEY } from './cacheConfig.js'
+import { hashCompactPrefix } from '../scripts/lib/compact-posts.mjs'
+
+// meta.json and the posts files are separate objects on the CDN.
+// raw.githubusercontent.com caches each of them for 300 s on its own, so right
+// after a scraper commit a reader can receive the new meta.json together with
+// the old posts files (or the other way round). The loader used to store such
+// a pair as current: later polls saw "raw meta == cached meta" and never asked
+// for the posts again, so the newest post stayed missing (while the header
+// already showed the new totals) until the next structural change.
+
+const MIN = 60 * 1000
+
+function makeCompact(ids) {
+  return {
+    avatars: ['/img/a.png'],
+    authors: ['Romeopro', 'Other'],
+    regData: ['2020'],
+    posts: ids.map((id, idx) => ({
+      i: String(id),
+      a: idx % 2,
+      t: 1000 + idx * 10,
+      l: idx + 1,
+      x: `post ${id}`,
+      v: 0,
+      g: 0,
+    })),
+  }
+}
+
+// posts.recent.json exactly as the scraper would derive it from an archive.
+function recentOf(compact, tail = 3) {
+  const start = compact.posts.length - tail
+  return {
+    version: 1,
+    totalPosts: compact.posts.length,
+    totalAuthors: 2,
+    tailStartId: compact.posts[start].i,
+    prefixHash: hashCompactPrefix(compact.posts, start),
+    avatars: compact.avatars,
+    authors: compact.authors,
+    regData: compact.regData,
+    posts: compact.posts.slice(start),
+    topPosts: [],
+  }
+}
+
+const OLD_MIN = makeCompact(['1', '2', '3', '4', '5'])
+const NEW_MIN = makeCompact(['1', '2', '3', '4', '5', '6'])
+
+const OLD = {
+  lastUpdated: '2026-12-04T10:00:00.000Z',
+  postsChangedAt: '2026-12-04T10:00:00.000Z',
+  lastScrapeRun: '2026-12-04T10:00:00.000Z',
+  totalPosts: 5,
+  totalTournaments: 100,
+  bankroll: 50000,
+  brHistory: [],
+  recentCount: 3,
+}
+const NEW = {
+  ...OLD,
+  lastUpdated: '2026-12-04T10:15:00.000Z',
+  postsChangedAt: '2026-12-04T10:15:00.000Z',
+  lastScrapeRun: '2026-12-04T10:15:00.000Z',
+  totalPosts: 6,
+}
+
+const OLD_FILES = { meta: OLD, recent: recentOf(OLD_MIN), min: OLD_MIN }
+const NEW_FILES = { meta: NEW, recent: recentOf(NEW_MIN), min: NEW_MIN }
+
+const isRaw = (href) => href.includes('raw.githubusercontent.com')
+const isMeta = (href) => href.endsWith('/meta.json')
+const isRecent = (href) => href.endsWith('/posts.recent.json')
+const isHeavy = (href) => href.endsWith('/posts.min.json')
+
+async function loadStorage() {
+  vi.resetModules()
+  vi.stubEnv('MODE', 'production')
+  return import('./storage.js')
+}
+
+// `sources()` is read on every request, so a test can change what an origin
+// serves between polls. A missing file answers 404, a missing origin 500.
+function routedFetch(sources) {
+  const log = []
+  const fetchSpy = vi.fn((url, init) => {
+    const href = String(url)
+    log.push(href)
+    const files = sources()[isRaw(href) ? 'raw' : 'same']
+    const body = !files ? null
+      : isMeta(href) ? files.meta
+        : isRecent(href) ? files.recent
+          : isHeavy(href) ? files.min
+            : null
+    return new Promise((resolve, reject) => {
+      init?.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')))
+      setTimeout(() => {
+        if (body == null) resolve({ ok: false, status: files ? 404 : 500, statusText: 'err', json: async () => ({}) })
+        else resolve({ ok: true, status: 200, json: async () => JSON.parse(JSON.stringify(body)) })
+      }, 20)
+    })
+  })
+  return { fetchSpy, log }
+}
+
+async function settle(promise, limitMs = 30_000) {
+  let outcome = null
+  promise.then((value) => { outcome = { ok: true, value } }, (error) => { outcome = { ok: false, error } })
+  const startedAt = Date.now()
+  while (!outcome && Date.now() - startedAt < limitMs) {
+    await vi.advanceTimersByTimeAsync(25)
+  }
+  return outcome
+}
+
+// One 2-minute poll of the hook: not the initial load, so no SWR/progressive.
+async function poll(fetchPublicData, onFresher = () => {}) {
+  const outcome = await settle(fetchPublicData({ onFresher }))
+  expect(outcome?.ok).toBe(true)
+  return outcome.value
+}
+
+function seedCache(compact, meta) {
+  localStorage.setItem(CACHE_KEY, JSON.stringify({
+    ts: Date.now() - 10 * MIN,
+    compact,
+    meta,
+    source: 'cached',
+  }))
+}
+
+const ids = (payload) => payload.posts.map((post) => post.id)
+
+describe('meta.json and posts files from two different commits (CDN skew)', () => {
+  beforeEach(() => {
+    localStorage.clear()
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+    vi.unstubAllEnvs()
+    vi.restoreAllMocks()
+  })
+
+  it('poll: new meta with old posts files is repaired from the small delta once the CDN converges', async () => {
+    const { fetchPublicData } = await loadStorage()
+    seedCache(OLD_MIN, OLD)
+    let raw = { meta: NEW, recent: recentOf(OLD_MIN), min: OLD_MIN }
+    const { fetchSpy, log } = routedFetch(() => ({ same: OLD_FILES, raw }))
+    vi.stubGlobal('fetch', fetchSpy)
+
+    const first = await poll(fetchPublicData)
+    expect(ids(first)).toEqual(['1', '2', '3', '4', '5'])
+
+    raw = NEW_FILES
+    await vi.advanceTimersByTimeAsync(2 * MIN)
+    log.length = 0
+    const second = await poll(fetchPublicData)
+
+    expect(ids(second)).toEqual(['1', '2', '3', '4', '5', '6'])
+    expect(second.meta.totalPosts).toBe(6)
+    expect(log.some(isHeavy)).toBe(false)
+
+    // Settled: the next poll is a pure meta probe again.
+    await vi.advanceTimersByTimeAsync(2 * MIN)
+    log.length = 0
+    const third = await poll(fetchPublicData)
+    expect(ids(third)).toEqual(['1', '2', '3', '4', '5', '6'])
+    expect(log.every(isMeta)).toBe(true)
+  })
+
+  it('poll: repaired through onFresher for a returning visitor (stale-while-revalidate)', async () => {
+    const { fetchPublicData } = await loadStorage()
+    seedCache(OLD_MIN, OLD)
+    let raw = { meta: NEW, recent: recentOf(OLD_MIN), min: OLD_MIN }
+    const { fetchSpy } = routedFetch(() => ({ same: OLD_FILES, raw }))
+    vi.stubGlobal('fetch', fetchSpy)
+
+    await poll(fetchPublicData)
+    raw = NEW_FILES
+    await vi.advanceTimersByTimeAsync(2 * MIN)
+
+    const onFresher = vi.fn()
+    const outcome = await settle(fetchPublicData({ onFresher, staleWhileRevalidate: true }))
+    expect(outcome.ok).toBe(true)
+    await vi.advanceTimersByTimeAsync(2000)
+
+    expect(onFresher).toHaveBeenCalledTimes(1)
+    expect(ids(onFresher.mock.calls[0][0])).toEqual(['1', '2', '3', '4', '5', '6'])
+  })
+
+  it('poll: with no usable delta the archive is asked again only after the CDN cache window, and once', async () => {
+    const { fetchPublicData } = await loadStorage()
+    seedCache(OLD_MIN, OLD)
+    let raw = { meta: NEW, recent: null, min: OLD_MIN }
+    const { fetchSpy, log } = routedFetch(() => ({ same: OLD_FILES, raw }))
+    vi.stubGlobal('fetch', fetchSpy)
+
+    await poll(fetchPublicData)
+    // The archive converges at once, but posts.recent.json stays unavailable.
+    raw = { meta: NEW, recent: null, min: NEW_MIN }
+    log.length = 0
+
+    await vi.advanceTimersByTimeAsync(2 * MIN)
+    expect(ids(await poll(fetchPublicData))).toEqual(['1', '2', '3', '4', '5'])
+    await vi.advanceTimersByTimeAsync(2 * MIN)
+    expect(ids(await poll(fetchPublicData))).toEqual(['1', '2', '3', '4', '5'])
+    expect(log.some(isHeavy)).toBe(false)
+
+    await vi.advanceTimersByTimeAsync(2 * MIN)
+    const healed = await poll(fetchPublicData)
+    expect(ids(healed)).toEqual(['1', '2', '3', '4', '5', '6'])
+    expect(log.filter(isHeavy)).toHaveLength(1)
+
+    await vi.advanceTimersByTimeAsync(2 * MIN)
+    log.length = 0
+    await poll(fetchPublicData)
+    expect(log.every(isMeta)).toBe(true)
+  })
+
+  it('poll: a mismatch that never goes away costs one archive retry and then stops', async () => {
+    const { fetchPublicData } = await loadStorage()
+    seedCache(OLD_MIN, OLD)
+    const raw = { meta: NEW, recent: null, min: OLD_MIN }
+    const { fetchSpy, log } = routedFetch(() => ({ same: OLD_FILES, raw }))
+    vi.stubGlobal('fetch', fetchSpy)
+
+    await poll(fetchPublicData)
+    log.length = 0
+
+    let last = null
+    for (let k = 0; k < 20; k++) {
+      await vi.advanceTimersByTimeAsync(2 * MIN)
+      last = await poll(fetchPublicData)
+    }
+    expect(ids(last)).toEqual(['1', '2', '3', '4', '5'])
+    expect(log.filter(isHeavy).length).toBeLessThanOrEqual(1)
+
+    // 40 minutes later the loader has given up: metas only.
+    log.length = 0
+    await vi.advanceTimersByTimeAsync(2 * MIN)
+    await poll(fetchPublicData)
+    expect(log.every(isMeta)).toBe(true)
+  })
+
+  it('cold load: a skewed first download is repaired by the next poll', async () => {
+    const { fetchPublicData } = await loadStorage()
+    let raw = { meta: NEW, recent: recentOf(OLD_MIN), min: OLD_MIN }
+    const { fetchSpy, log } = routedFetch(() => ({ same: null, raw }))
+    vi.stubGlobal('fetch', fetchSpy)
+
+    const first = await poll(fetchPublicData)
+    expect(ids(first)).toEqual(['1', '2', '3', '4', '5'])
+
+    raw = NEW_FILES
+    await vi.advanceTimersByTimeAsync(2 * MIN)
+    log.length = 0
+    const second = await poll(fetchPublicData)
+    expect(ids(second)).toEqual(['1', '2', '3', '4', '5', '6'])
+    expect(second.meta.totalPosts).toBe(6)
+    expect(log.some(isHeavy)).toBe(false)
+  })
+
+  it('progressive cold load: a skewed raw archive taken during background hydration is repaired by the next poll', async () => {
+    const { fetchPublicData } = await loadStorage()
+    let raw = { meta: NEW, recent: recentOf(OLD_MIN), min: OLD_MIN }
+    const { fetchSpy, log } = routedFetch(() => ({ same: OLD_FILES, raw }))
+    vi.stubGlobal('fetch', fetchSpy)
+    const onFresher = vi.fn()
+
+    const outcome = await settle(fetchPublicData({ onFresher, progressive: true }))
+    expect(outcome.value.partial).toBe(true)
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(onFresher).toHaveBeenCalled()
+    expect(ids(onFresher.mock.calls.at(-1)[0])).toEqual(['1', '2', '3', '4', '5'])
+
+    raw = NEW_FILES
+    await vi.advanceTimersByTimeAsync(2 * MIN)
+    log.length = 0
+    const next = await poll(fetchPublicData)
+    expect(ids(next)).toEqual(['1', '2', '3', '4', '5', '6'])
+    expect(next.meta.totalPosts).toBe(6)
+    expect(log.some(isHeavy)).toBe(false)
+  })
+
+  it('the other direction (old meta and old delta, new archive) keeps the newer posts and converges through the normal path', async () => {
+    const { fetchPublicData } = await loadStorage()
+    // The archive is already the new one; meta.json and posts.recent.json on
+    // the same edge are still the old, mutually consistent pair. Merging that
+    // delta would "repair" the record by dropping the newest post.
+    let raw = { meta: OLD, recent: recentOf(OLD_MIN), min: NEW_MIN }
+    const { fetchSpy, log } = routedFetch(() => ({ same: null, raw }))
+    vi.stubGlobal('fetch', fetchSpy)
+
+    const first = await poll(fetchPublicData)
+    expect(ids(first)).toEqual(['1', '2', '3', '4', '5', '6'])
+
+    // Still unconverged: the posts must not go back, and nothing but the
+    // metas may be requested (three polls take it past the CDN window).
+    log.length = 0
+    for (let k = 0; k < 3; k++) {
+      await vi.advanceTimersByTimeAsync(2 * MIN)
+      expect(ids(await poll(fetchPublicData))).toEqual(['1', '2', '3', '4', '5', '6'])
+    }
+    expect(log.every(isMeta)).toBe(true)
+
+    raw = NEW_FILES
+    await vi.advanceTimersByTimeAsync(2 * MIN)
+    log.length = 0
+    const converged = await poll(fetchPublicData)
+    expect(ids(converged)).toEqual(['1', '2', '3', '4', '5', '6'])
+    expect(converged.meta.totalPosts).toBe(6)
+    expect(log.some(isHeavy)).toBe(false)
+
+    await vi.advanceTimersByTimeAsync(2 * MIN)
+    log.length = 0
+    await poll(fetchPublicData)
+    expect(log.every(isMeta)).toBe(true)
+  })
+
+  it('a cache record that was not written from a skewed download is never "repaired" (legacy records, fixtures)', async () => {
+    const { fetchPublicData } = await loadStorage()
+    // Count differs from meta.totalPosts, but nothing marks it as skewed.
+    seedCache(makeCompact(['1', '2']), OLD)
+    const { fetchSpy, log } = routedFetch(() => ({ same: OLD_FILES, raw: OLD_FILES }))
+    vi.stubGlobal('fetch', fetchSpy)
+
+    const payload = await poll(fetchPublicData)
+    expect(ids(payload)).toEqual(['1', '2'])
+    expect(log.every(isMeta)).toBe(true)
+  })
+})
