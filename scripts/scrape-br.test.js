@@ -563,6 +563,23 @@ describe('an image edited into an already-checked post', () => {
     expect(after.images).toEqual([IMG, IMG2])
     expect(r.count('vision')).toBe(0)
     expect(after.brAfter).toBe(11200)
+    expect(after.brChecked).toBe(true)
     expect(r.meta.brHistory.filter(h => h.id === '20')).toHaveLength(1)
+  })
+
+  it('a Romeo post that only loses an image stays checked and is not re-extracted', () => {
+    // Removing a quoted picture changes the image list but adds nothing new to read.
+    const post = romeoPost({ brChecked: true, images: [IMG, IMG2] })
+    const r = run({
+      posts: [post], meta: metaWithHistory(), apiKey: 'k',
+      anthropic: { vision: [{ text: okBr() }] },
+      pages: pagesFor([{ ...post, images: [IMG] }]),
+    })
+    const after = r.posts.find(p => p.id === '20')
+    expect(r.status).toBe(0)
+    expect(after.images).toEqual([IMG])
+    expect(r.count('vision')).toBe(0)
+    expect(after.brChecked).toBe(true)
+    expect(r.meta.brHistory.map(h => h.id)).toEqual(['10'])
   })
 })
