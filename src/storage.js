@@ -142,6 +142,15 @@ const HEDGE_MS = IS_TEST ? 50 : 2000
 // A cache stamped slightly in the future (clock stepped back) still counts as
 // fresh; a larger gap means the clock that wrote it was wrong.
 const CLOCK_SKEW_TOLERANCE_MS = 5000
+// meta.json and the posts files are separate objects on the CDN, and
+// raw.githubusercontent.com caches each one for 300 s on its own: right after
+// a scraper commit a reader can get the new meta.json with the old posts. A
+// record built from such a pair is repaired by the following polls
+// (healSkewedCache): the full archive is asked again at most once and only
+// after that cache window; the repair stops after the give-up time (the next
+// structural change replaces the record anyway).
+const SKEW_FULL_RETRY_MS = 330 * 1000
+const SKEW_GIVE_UP_MS = 30 * 60 * 1000
 
 // Keep one decoded snapshot, keyed by the exact persisted value so another
 // tab replacing/clearing the cache is still observed on the next read.
@@ -231,6 +240,9 @@ function setCache(payload) {
     meta: payload.meta ?? {},
     source: payload.source ?? null,
   }
+  // The posts do not match this meta (see fetchFromBase): still shown, but
+  // remembered so the next polls repair the record instead of trusting it.
+  if (payload.skewed) record.skewedAt = Date.now()
   const postCount = payload.compact?.posts?.length || payload.posts?.length || 0
   const useIdbOnly = hasIndexedDb() && postCount >= IDB_ONLY_POST_THRESHOLD
   let raw = memoryCache?.raw ?? null
@@ -615,7 +627,24 @@ async function fetchFromBase(base, externalSignal = null, onMeta = null, onHeade
     externalSignal?.removeEventListener?.('abort', onExternalAbort)
   }
 
+  // meta.json and the posts file are fetched (and cached by the CDN)
+  // separately, so they can come from two different commits.
+  if (postsLagBehindMeta(meta, compact, posts)) return { compact, posts, meta, source: base, skewed: true }
   return { compact, posts, meta, source: base }
+}
+
+// The scraper writes meta.totalPosts as the length of the archive in the same
+// commit, so an archive shorter than that comes from an earlier commit than
+// the meta. Only this direction is marked for repair: posts are missing and
+// the source's meta already equals the cached one, so no later probe would
+// ask for them. The opposite pair (old meta, newer archive) heals by itself
+// when the meta catches up, and "repairing" it from a delta as old as that
+// meta would take the newest posts away again. A meta without the field
+// cannot be judged and counts as consistent.
+function postsLagBehindMeta(meta, compact, posts) {
+  const total = meta?.totalPosts
+  const list = compact ? compact.posts : posts
+  return Number.isFinite(total) && Array.isArray(list) && list.length < total
 }
 
 function parseTimestamp(value) {
@@ -986,6 +1015,60 @@ async function downloadFrom(bases, { baseCompact = null, knownMetas = null } = {
   return { payload: null, error: lastError }
 }
 
+// Records whose one full-archive retry was already spent in this tab, by
+// their `skewedAt` stamp.
+const skewFullRetried = new Set()
+
+// A cache record written from a new meta.json and an older posts file looks
+// current to every later probe, because the source's meta now equals the
+// cached one. Repair it from a source whose meta is not behind the cached
+// meta:
+//  - the small posts.recent.json delta, on every poll. It carries its own
+//    totalPosts, so a copy that is still stale is refused by the merge;
+//  - the full archive once, and only after the CDN cache window, when no
+//    delta could be applied. An archive that still lags is not taken.
+// Only records marked by setCache are touched: an unmarked record (written by
+// an older version, or from a consistent pair) is never "repaired".
+//
+// A delta is taken only if it appends (appendsToCached). A shorter archive
+// can also be the NEWER side: a post was removed and meta.json has not caught
+// up yet. The old delta still merges cleanly into it and would bring the
+// removed post back; that record is left to the normal path, which replaces
+// it when the meta catches up.
+async function healSkewedCache(cached, probe, knownMetas) {
+  const since = cached?.skewedAt
+  if (!Number.isFinite(since)) return null
+  const age = Date.now() - since
+  if (age < 0 || age > SKEW_GIVE_UP_MS) return null
+  const rawBase = getRawBase()
+  const bases = probe.bases
+    .filter((base, i) => probe.metas[i] && !hasPayloadAdvanced({ meta: cached.meta }, { meta: probe.metas[i] }))
+    .sort((x, y) => Number(x === rawBase) - Number(y === rawBase))
+  for (const base of bases) {
+    const delta = await tryDeltaDownload(base, cached.compact, knownMetas.get(base))
+    if (delta && appendsToCached(cached.compact, delta.compact)) return delta
+  }
+  if (age < SKEW_FULL_RETRY_MS || skewFullRetried.has(since)) return null
+  skewFullRetried.add(since)
+  for (const base of bases) {
+    const full = await fetchFromBase(base, null, null, null, knownMetas.get(base)).catch(() => null)
+    if (full && !full.skewed) return full
+  }
+  return null
+}
+
+// True when `healed` is the cached archive plus posts after its last one:
+// every cached post keeps its position and nothing is inserted before the end.
+function appendsToCached(cachedCompact, healedCompact) {
+  const before = cachedCompact?.posts
+  const after = healedCompact?.posts
+  if (!Array.isArray(before) || !Array.isArray(after) || after.length <= before.length) return false
+  for (let i = 0; i < before.length; i++) {
+    if (String(after[i]?.i) !== String(before[i]?.i)) return false
+  }
+  return true
+}
+
 async function revalidateStaleCache(cached) {
   const probe = await probeMetas().catch(() => null)
   if (!probe) return null
@@ -994,6 +1077,10 @@ async function revalidateStaleCache(cached) {
     probe.bases.forEach((base, i) => { if (probe.metas[i]) knownMetas.set(base, probe.metas[i]) })
     const plan = planDownload(probe, cached.meta)
     if (!plan.length) {
+      const healed = await healSkewedCache(cached, probe, knownMetas)
+      if (healed) {
+        return { payload: inflateCachedPayload(setCache(withHeartbeat(healed, probe.heartbeat()))), changed: true }
+      }
       // Refresh this tab's TTL without serializing/writing the multi-MB posts
       // again. A page reload may revalidate meta once, which is cheap.
       if (memoryCache?.record === cached) {
