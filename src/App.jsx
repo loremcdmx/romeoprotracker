@@ -1087,6 +1087,19 @@ export function sameMarathonPoints(a, b) {
 // Test seam: how many times the session chart geometry was rebuilt. Inert in production (one increment).
 export const marathonGeomBuilds = { count: 0 }
 
+// Everything the two marathon charts draw from the clock, as one string (see MarathonChart).
+function marathonClockSignature(points, nowSec) {
+  const cut7 = nowSec - 7 * 86400, cut30 = nowSec - 30 * 86400
+  let in7 = 0, in30 = 0
+  for (const p of points) {
+    const ts = p.timestamp || 0
+    if (ts >= cut7) in7++
+    if (ts >= cut30) in30++
+  }
+  const month = sec => { const w = warsawParts(sec); return w ? `${w.year}-${w.month}` : '-' }
+  return `${in7}|${in30}|${month(nowSec)}|${month(cut7)}|${month(cut30)}`
+}
+
 const MarathonChart = memo(function MarathonChart(props) {
   const [grouping, persistGrouping] = usePersistentState('rpt_marathon_grouping', 'sessions', {
     serialize:String,
@@ -1102,19 +1115,23 @@ const MarathonChart = memo(function MarathonChart(props) {
     restoreControlFocus.current = false
   }, [grouping])
   const builtPoints = useMemo(() => normalizeMarathonDistance(buildMarathonPoints(props.posts, props.meta, props.startBR)), [props.posts, props.meta, props.startBR])
-  // The week/month window cuts at Date.now() whenever allPoints changes, so an equal-content
-  // array is reused only inside a 10-minute bucket: the window still moves at least that often.
+  // The child charts read the clock only when `allPoints` changes: the week/month window cut
+  // (SessionMarathonChart, MonthlyMarathonChart) and the Warsaw month of now and of the two cuts
+  // (the partial-month marker). An equal-content array is therefore reused only while none of
+  // those can have changed, i.e. while the clock signature is the one stored with it: how many
+  // points lie inside the 7-day and the 30-day window (always both, the period may be switched
+  // later; for fixed content the windows are nested and only shrink, so equal counts mean equal
+  // windows) and the Warsaw year-month of now, now - 7 days and now - 30 days.
   // The decision is taken once per built array (`built`), i.e. once per payload: a re-render
   // for any other reason (theme, language, resize) keeps the array it already has, as it
   // did before this reuse existed. `points` is always content-equal to `builtPoints`.
-  const bucket = Math.floor(Date.now() / 600000)
   const stablePoints = useRef(null)
-  if (stablePoints.current === null) stablePoints.current = { points: builtPoints, built: builtPoints, bucket }
-  const stable = stablePoints.current
-  if (stable.built !== builtPoints) {
-    stablePoints.current = stable.bucket === bucket && sameMarathonPoints(stable.points, builtPoints)
-      ? { points: stable.points, built: builtPoints, bucket: stable.bucket }
-      : { points: builtPoints, built: builtPoints, bucket }
+  if (stablePoints.current === null || stablePoints.current.built !== builtPoints) {
+    const signature = marathonClockSignature(builtPoints, Date.now() / 1000)
+    const stable = stablePoints.current
+    stablePoints.current = stable && stable.signature === signature && sameMarathonPoints(stable.points, builtPoints)
+      ? { points: stable.points, built: builtPoints, signature }
+      : { points: builtPoints, built: builtPoints, signature }
   }
   const allPoints = stablePoints.current.points
   return grouping === 'months'
