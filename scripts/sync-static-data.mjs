@@ -28,8 +28,13 @@ const compact = JSON.parse(compactRaw)
 
 // Always derive public/data/posts.recent.json directly from data/posts.min.json
 // during build so likes/text/translations/prefixHash stay 100% in sync even when
-// totalPosts did not change.
+// totalPosts did not change. The generation stamp of the archive (its top-level
+// postsChangedAt, written by the scraper) is copied into the slice; an archive
+// that has none yet gets none here either: it is never invented from meta.json.
 const recent = buildRecentFromCompact(compact)
+if (compact.postsChangedAt && compact.postsChangedAt !== meta.postsChangedAt) {
+  console.warn(`WARNING data/posts.min.json is stamped ${compact.postsChangedAt} but data/meta.json says ${meta.postsChangedAt}: the two files come from different scraper runs`)
+}
 await writeFile(resolve(targetDir, 'posts.recent.json'), JSON.stringify(recent))
 
 if (meta.recentCount !== recent.posts.length) {
@@ -39,4 +44,4 @@ if (meta.recentCount !== recent.posts.length) {
   await writeFile(resolve(targetDir, 'meta.json'), metaRaw)
 }
 
-console.log(`Synced 3 data file(s) to public/data (recent=${recent.posts.length}, prefixHash=${recent.prefixHash})`)
+console.log(`Synced 3 data file(s) to public/data (recent=${recent.posts.length}, prefixHash=${recent.prefixHash}, generation=${recent.postsChangedAt || 'not stamped'})`)

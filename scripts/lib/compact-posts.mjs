@@ -91,7 +91,15 @@ function toCompactPost(p, internAuthor, internAvatar, internRegData) {
   return o
 }
 
-export function buildCompactPosts(merged) {
+// Generation stamp. meta.json, posts.min.json and posts.recent.json are cached
+// by the CDN one by one, so a reader can receive files written by different
+// scraper runs. The scraper therefore writes the meta.postsChangedAt of its run
+// (it moves exactly when the posts hash moves) at the top level of both posts
+// files; src/storage.js compares the three values instead of guessing from the
+// post counts. An ISO time, so the client also knows which file is the newer
+// one. The key is additive: clients that predate it ignore it, and neither the
+// compact post format nor prefixHash depends on it. No stamp, no key.
+export function buildCompactPosts(merged, { postsChangedAt = null } = {}) {
   const avatars = createInterner()
   const authors = createInterner()
   const regData = createInterner()
@@ -99,6 +107,7 @@ export function buildCompactPosts(merged) {
     toCompactPost(p, authors.intern, avatars.intern, regData.intern)
   )
   return {
+    ...(postsChangedAt ? { postsChangedAt } : {}),
     avatars: [...avatars.map.keys()],
     authors: [...authors.map.keys()],
     regData: [...regData.map.keys()],
@@ -186,6 +195,8 @@ export function buildRecentFromCompact(compactData, { tailCount = RECENT_TAIL_CO
     totalAuthors: authorSet.size,
     tailStartId: recentPosts.length ? recentPosts[0].i : null,
     prefixHash,
+    // The slice is the same generation as the archive it was cut from.
+    ...(compactData?.postsChangedAt ? { postsChangedAt: compactData.postsChangedAt } : {}),
     avatars: [...avatars.map.keys()],
     authors: [...authors.map.keys()],
     regData: [...regData.map.keys()],

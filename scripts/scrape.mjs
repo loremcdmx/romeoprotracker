@@ -80,7 +80,10 @@ async function persistScrapeOutputs({
 
   await writeJson('data/posts.json', posts)
   if (writeCompact) {
-    const recentCount = await writeCompactPosts(posts)
+    // Both posts files carry the postsChangedAt of the meta written right
+    // below (every caller runs stampPostsHash on these posts first), so a
+    // reader can tell whether the three files come from the same run.
+    const recentCount = await writeCompactPosts(posts, meta?.postsChangedAt)
     if (meta) meta.recentCount = recentCount
   }
   if (meta) await writeJson('data/meta.json', meta)
@@ -591,8 +594,8 @@ async function extractBrFromImages(post, lastBrHistory) {
 // Keep the compact schema in sync with src/storage.js expandPosts().
 // Added: te (translation en), ts (translation es).
 
-async function writeCompactPosts(merged) {
-  const compactData = buildCompactPosts(merged)
+async function writeCompactPosts(merged, postsChangedAt = null) {
+  const compactData = buildCompactPosts(merged, { postsChangedAt })
   const recentData = buildRecentFromCompact(compactData)
   await Promise.all([
     writeFile('data/posts.min.json', JSON.stringify(compactData)),

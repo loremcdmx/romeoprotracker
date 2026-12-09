@@ -165,7 +165,10 @@ The limits are wide on purpose (live data: session ratios 0.55..1.95), so a real
 
 - `data/posts.json` — full post payload
 - `data/posts.min.json` — compact payload used by the client
+- `data/posts.recent.json` — the newest 250 posts in the same compact form, plus the sidebar's top posts, the author count and `prefixHash` (a hash of the older posts, so the client can apply this file onto a cached archive)
 - `data/meta.json` — bankroll summary, scraper metadata, bankroll history
+
+**Generation stamp.** The CDN caches each of these files on its own, so a reader can receive files written by different scraper runs. Every run therefore writes its `meta.postsChangedAt` (the time the posts last changed; it moves together with `meta.postsHash`) at the top level of `posts.min.json` and `posts.recent.json` as `postsChangedAt`. Files of one run carry the same value and a later run a later one, so the client knows whether an archive belongs to a meta and which of the two is newer. `scripts/sync-static-data.mjs` copies the stamp of the archive into the `posts.recent.json` it builds and never invents one; `node scripts/data-integrity-smoke.mjs` fails when stamped files disagree. The stamp does not move for fields outside the posts hash (avatar, author, message count). Files without the key (written before the scraper stamped them, `posts.json`) are judged by post counts, as before.
 
 ## Fork / Deploy Notes
 

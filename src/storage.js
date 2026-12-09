@@ -144,11 +144,14 @@ const HEDGE_MS = IS_TEST ? 50 : 2000
 const CLOCK_SKEW_TOLERANCE_MS = 5000
 // meta.json and the posts files are separate objects on the CDN, and
 // raw.githubusercontent.com caches each one for 300 s on its own: right after
-// a scraper commit a reader can get the new meta.json with the old posts. A
-// record built from such a pair is repaired by the following polls
-// (healSkewedCache): the full archive is asked again at most once and only
-// after that cache window; the repair stops after the give-up time (the next
-// structural change replaces the record anyway).
+// a scraper commit a reader can get the new meta.json with the old posts, or
+// the other way round. Whether a pair matches is read from the generation
+// stamp of the two files, or from the post counts when a file has none
+// (postsMismatchMeta). A record built from a pair that does not match is
+// repaired by the following polls (healSkewedCache): the full archive is
+// asked again at most once and only after that cache window; the repair stops
+// after the give-up time (the next structural change replaces the record
+// anyway).
 const SKEW_FULL_RETRY_MS = 330 * 1000
 const SKEW_GIVE_UP_MS = 30 * 60 * 1000
 
@@ -414,6 +417,11 @@ export function mergeRecentIntoCompact(baseCompact, recent, targetMeta = null) {
   if (!baseCompact || !Array.isArray(baseCompact.posts) || !baseCompact.posts.length) return null
   if (!recent || !Array.isArray(recent.posts) || !recent.posts.length || recent.tailStartId == null) return null
   if (targetMeta?.totalPosts != null && recent.totalPosts !== targetMeta.totalPosts) return null
+  // A delta written by another scraper run than the meta it would be stored
+  // with (the totals can agree: likes, one post removed and one added).
+  const recentStamp = generationOf(recent)
+  const targetStamp = generationOf(targetMeta)
+  if (recentStamp != null && targetStamp != null && recentStamp !== targetStamp) return null
 
   const basePosts = baseCompact.posts
   let tailIdx = -1
@@ -486,6 +494,10 @@ export function mergeRecentIntoCompact(baseCompact, recent, targetMeta = null) {
   }
   if (useAuthorsDict) merged.authors = authors.arr
   if (useRegDict) merged.regData = regData.arr
+  // The verified prefix plus the delta's tail is the archive of the delta's
+  // run. Without that proof (no stamp, or a prefix that could not be checked)
+  // the result is of no known generation, whatever the base was.
+  if (recentStamp != null && recent.prefixHash != null) merged.postsChangedAt = recent.postsChangedAt
   return merged
 }
 
@@ -629,19 +641,38 @@ async function fetchFromBase(base, externalSignal = null, onMeta = null, onHeade
 
   // meta.json and the posts file are fetched (and cached by the CDN)
   // separately, so they can come from two different commits.
-  if (postsLagBehindMeta(meta, compact, posts)) return { compact, posts, meta, source: base, skewed: true }
+  if (postsMismatchMeta(meta, compact, posts)) return { compact, posts, meta, source: base, skewed: true }
   return { compact, posts, meta, source: base }
 }
 
-// The scraper writes meta.totalPosts as the length of the archive in the same
-// commit, so an archive shorter than that comes from an earlier commit than
-// the meta. Only this direction is marked for repair: posts are missing and
-// the source's meta already equals the cached one, so no later probe would
-// ask for them. The opposite pair (old meta, newer archive) heals by itself
-// when the meta catches up, and "repairing" it from a delta as old as that
-// meta would take the newest posts away again. A meta without the field
-// cannot be judged and counts as consistent.
-function postsLagBehindMeta(meta, compact, posts) {
+// Generation stamp: the scraper writes the meta.postsChangedAt of its run at
+// the top level of posts.min.json and posts.recent.json (and the merge above
+// carries it into an archive rebuilt from a delta), so files of one run hold
+// the same value and a newer run a later one. Returned as a time in ms; null
+// when the file has no usable stamp (data written before the scraper stamped
+// it, the posts.json fallback, a cache record of an older version).
+function generationOf(file) {
+  const value = file?.postsChangedAt
+  if (typeof value !== 'string') return null
+  const at = Date.parse(value)
+  return Number.isFinite(at) ? at : null
+}
+
+// True when the posts do not belong to this meta.
+//  - Both stamped: exactly when the stamps differ, in either direction (the
+//    archive may be the older or the newer side; healSkewedCache tells them
+//    apart by the order of the stamps).
+//  - Otherwise by counts, as before the stamp existed. The scraper writes
+//    meta.totalPosts as the length of the archive in the same commit, so an
+//    archive shorter than that comes from an earlier commit than the meta.
+//    Only this direction can be marked: the opposite pair (old meta, newer
+//    archive) looks the same by counts as a removed post, and "repairing" it
+//    from a delta as old as that meta would take the newest posts away again.
+//    A meta without the field cannot be judged and counts as consistent.
+function postsMismatchMeta(meta, compact, posts) {
+  const metaStamp = generationOf(meta)
+  const archiveStamp = generationOf(compact)
+  if (metaStamp != null && archiveStamp != null) return metaStamp !== archiveStamp
   const total = meta?.totalPosts
   const list = compact ? compact.posts : posts
   return Number.isFinite(total) && Array.isArray(list) && list.length < total
@@ -1030,31 +1061,73 @@ const skewFullRetried = new Set()
 // Only records marked by setCache are touched: an unmarked record (written by
 // an older version, or from a consistent pair) is never "repaired".
 //
-// A delta is taken only if it appends (appendsToCached). A shorter archive
-// can also be the NEWER side: a post was removed and meta.json has not caught
-// up yet. The old delta still merges cleanly into it and would bring the
-// removed post back; that record is left to the normal path, which replaces
-// it when the meta catches up.
+// When the record's archive and meta are both stamped (generationOf), the
+// repair is exact:
+//  - a source is asked only if its meta is not older than the cached archive.
+//    The archive can be the NEWER side (the edge served the new archive with
+//    the old meta.json): then there is nothing to download, and an older pair,
+//    however consistent in itself, is never taken;
+//  - a meta of the archive's own generation is adopted as it is, no download;
+//  - a delta or the full archive is taken only if it carries the stamp of the
+//    meta it is stored with. Files without a stamp are refused: they predate
+//    the stamped archive in the cache.
+//
+// Without stamps (files or a record written before the scraper stamped them)
+// the rules are the count-based ones: a delta is taken only if it appends
+// (appendsToCached). A shorter archive can also be the NEWER side: a post was
+// removed and meta.json has not caught up yet. The old delta still merges
+// cleanly into it and would bring the removed post back; that record is left
+// to the normal path, which replaces it when the meta catches up.
 async function healSkewedCache(cached, probe, knownMetas) {
   const since = cached?.skewedAt
   if (!Number.isFinite(since)) return null
   const age = Date.now() - since
   if (age < 0 || age > SKEW_GIVE_UP_MS) return null
   const rawBase = getRawBase()
-  const bases = probe.bases
+  let bases = probe.bases
     .filter((base, i) => probe.metas[i] && !hasPayloadAdvanced({ meta: cached.meta }, { meta: probe.metas[i] }))
     .sort((x, y) => Number(x === rawBase) - Number(y === rawBase))
+  const archiveStamp = generationOf(cached.compact)
+  const exact = archiveStamp != null && generationOf(cached.meta) != null
+  if (exact) {
+    const stampAt = (base) => generationOf(knownMetas.get(base))
+    bases = bases.filter((base) => stampAt(base) != null && stampAt(base) >= archiveStamp)
+    if (!bases.length) return null
+    const caughtUp = bases.find((base) => stampAt(base) === archiveStamp)
+    if (caughtUp) return { compact: cached.compact, posts: null, meta: knownMetas.get(caughtUp), source: caughtUp }
+  }
+  // Stamped mode: the result is the archive of exactly the meta it comes with.
+  const ofItsMeta = (payload) => generationOf(payload.compact) != null
+    && generationOf(payload.compact) === generationOf(payload.meta)
   for (const base of bases) {
     const delta = await tryDeltaDownload(base, cached.compact, knownMetas.get(base))
-    if (delta && appendsToCached(cached.compact, delta.compact)) return delta
+    if (delta && (exact ? ofItsMeta(delta) : appendsToCached(cached.compact, delta.compact))) return delta
   }
   if (age < SKEW_FULL_RETRY_MS || skewFullRetried.has(since)) return null
   skewFullRetried.add(since)
   for (const base of bases) {
     const full = await fetchFromBase(base, null, null, null, knownMetas.get(base)).catch(() => null)
-    if (full && !full.skewed) return full
+    if (full && !full.skewed && (!exact || ofItsMeta(full))) return full
   }
   return null
+}
+
+// The ordinary update never swaps the stored archive for an older one. When
+// several scraper runs fall into one CDN window, the freshest meta.json can
+// arrive with an archive, or with a small file that still applies, of a run
+// BEFORE the one already stored. Counts cannot see that; the stamps can. The
+// newer meta is then stored with the archive the reader already has: the
+// pair does not match, so the record is marked and healSkewedCache brings
+// the archive of that meta when a source has it. Nothing is asked for here,
+// only what is stored changes. Without a stamp on both archives the payload
+// is taken as it comes.
+function keepNewerArchive(payload, cached) {
+  const stored = generationOf(cached?.compact)
+  const offered = generationOf(payload?.compact)
+  if (stored == null || offered == null || offered >= stored) return payload
+  const kept = { compact: cached.compact, posts: null, meta: payload.meta, source: payload.source }
+  if (postsMismatchMeta(kept.meta, kept.compact, null)) kept.skewed = true
+  return kept
 }
 
 // True when `healed` is the cached archive plus posts after its last one:
@@ -1112,7 +1185,7 @@ async function revalidateStaleCache(cached) {
       if (extra) payload = selectFreshestPayload(payload, extra)
     }
     if (payload) {
-      const next = withHeartbeat(payload, probe.heartbeat())
+      const next = withHeartbeat(keepNewerArchive(payload, cached), probe.heartbeat())
       if (selectFreshestPayload(next, cached) === next) {
         return { payload: inflateCachedPayload(setCache(next)), changed: true }
       }

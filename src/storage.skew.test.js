@@ -29,7 +29,8 @@ function makeCompact(ids) {
   }
 }
 
-// posts.recent.json exactly as the scraper would derive it from an archive.
+// posts.recent.json exactly as the scraper would derive it from an archive
+// (the generation stamp, when the archive has one, is copied from it).
 function recentOf(compact, tail = 3) {
   const start = compact.posts.length - tail
   return {
@@ -38,6 +39,7 @@ function recentOf(compact, tail = 3) {
     totalAuthors: 2,
     tailStartId: compact.posts[start].i,
     prefixHash: hashCompactPrefix(compact.posts, start),
+    ...(compact.postsChangedAt ? { postsChangedAt: compact.postsChangedAt } : {}),
     avatars: compact.avatars,
     authors: compact.authors,
     regData: compact.regData,
@@ -45,9 +47,6 @@ function recentOf(compact, tail = 3) {
     topPosts: [],
   }
 }
-
-const OLD_MIN = makeCompact(['1', '2', '3', '4', '5'])
-const NEW_MIN = makeCompact(['1', '2', '3', '4', '5', '6'])
 
 const OLD = {
   lastUpdated: '2026-12-04T10:00:00.000Z',
@@ -66,9 +65,6 @@ const NEW = {
   lastScrapeRun: '2026-12-04T10:15:00.000Z',
   totalPosts: 6,
 }
-
-const OLD_FILES = { meta: OLD, recent: recentOf(OLD_MIN), min: OLD_MIN }
-const NEW_FILES = { meta: NEW, recent: recentOf(NEW_MIN), min: NEW_MIN }
 
 const isRaw = (href) => href.includes('raw.githubusercontent.com')
 const isMeta = (href) => href.endsWith('/meta.json')
@@ -133,7 +129,21 @@ function seedCache(compact, meta) {
 
 const ids = (payload) => payload.posts.map((post) => post.id)
 
-describe('meta.json and posts files from two different commits (CDN skew)', () => {
+// Every case runs twice: on files as they were before the scraper stamped
+// them (the loader can only compare post counts), and on files that carry the
+// generation stamp, i.e. the meta.postsChangedAt of the scraper run that wrote
+// them, at the top level of posts.min.json and posts.recent.json.
+describe.each([
+  ['files without a generation stamp', false],
+  ['files stamped with the generation of their scraper run', true],
+])('meta.json and posts files from two different commits (CDN skew): %s', (_label, stamped) => {
+  // The archive of the scraper run that wrote `meta`.
+  const archiveOf = (meta, compact) => (stamped ? { postsChangedAt: meta.postsChangedAt, ...compact } : compact)
+  const OLD_MIN = archiveOf(OLD, makeCompact(['1', '2', '3', '4', '5']))
+  const NEW_MIN = archiveOf(NEW, makeCompact(['1', '2', '3', '4', '5', '6']))
+  const OLD_FILES = { meta: OLD, recent: recentOf(OLD_MIN), min: OLD_MIN }
+  const NEW_FILES = { meta: NEW, recent: recentOf(NEW_MIN), min: NEW_MIN }
+
   beforeEach(() => {
     localStorage.clear()
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
@@ -329,7 +339,7 @@ describe('meta.json and posts files from two different commits (CDN skew)', () =
     // marked, but the cached side is the NEWER one here: merging the old
     // delta (it applies cleanly, post 3 sits inside its tail) would bring the
     // removed post back until the meta catches up.
-    const PRUNED_MIN = { ...OLD_MIN, posts: OLD_MIN.posts.filter((post) => post.i !== '3') }
+    const PRUNED_MIN = archiveOf(NEW, { ...makeCompact([]), posts: OLD_MIN.posts.filter((post) => post.i !== '3') })
     const oldMeta = { ...OLD, recentCount: 4 }
     const prunedMeta = { ...NEW, totalPosts: 4, recentCount: 3 }
     let raw = { meta: oldMeta, recent: recentOf(OLD_MIN, 4), min: PRUNED_MIN }
@@ -354,7 +364,7 @@ describe('meta.json and posts files from two different commits (CDN skew)', () =
   it('a cache record that was not written from a skewed download is never "repaired" (legacy records, fixtures)', async () => {
     const { fetchPublicData } = await loadStorage()
     // Count differs from meta.totalPosts, but nothing marks it as skewed.
-    seedCache(makeCompact(['1', '2']), OLD)
+    seedCache(archiveOf(NEW, makeCompact(['1', '2'])), OLD)
     const { fetchSpy, log } = routedFetch(() => ({ same: OLD_FILES, raw: OLD_FILES }))
     vi.stubGlobal('fetch', fetchSpy)
 
