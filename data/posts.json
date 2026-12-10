@@ -189343,7 +189343,7 @@
     "date": "8 декабря, 14:16",
     "timestamp": 1796739380,
     "text": "Не, ну это уже дискриминация.",
-    "likes": 0,
+    "likes": 1,
     "images": [],
     "videos": [],
     "brBefore": null,
@@ -189543,7 +189543,7 @@
     "date": "10 декабря, 05:18",
     "timestamp": 1796876339,
     "text": "Day 226:",
-    "likes": 27,
+    "likes": 28,
     "images": [
       "https://static-forum.gipsyteam.ru/monthly_12_2026/post-6195-1796876335120_thumb.webp"
     ],
@@ -189568,5 +189568,23 @@
         "lux": 0
       }
     }
+  },
+  {
+    "id": "8341420",
+    "author": "hochunl5k",
+    "avatar": "https://forum.gipsyteam.com/img/imguser.png",
+    "rating": 10681,
+    "msgCount": 12130,
+    "regData": "13 лет на сайте",
+    "date": "10 декабря, 12:05",
+    "timestamp": 1796900711,
+    "text": "[QUOTE]KIDLE0|KIDLE0 @ 08.12.26\nСкайнет спалился на покерном форуме из-за слишком вежливого тона и улетел в Бан. 🤣\n\n \n\nИскусственный Интеллект ещё не готов к суровым реалиям GT 🤣[/QUOTE]Думали лео не раскусит а он расскусил 😁",
+    "likes": 0,
+    "images": [],
+    "videos": [],
+    "brBefore": null,
+    "brAfter": null,
+    "sessionResult": null,
+    "url": "https://forum.gipsyteam.ru/index.php?viewtopic=181676&view=findpost&p=8341420"
   }
 ]
