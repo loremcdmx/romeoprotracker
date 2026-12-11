@@ -189543,7 +189543,7 @@
     "date": "10 декабря, 05:18",
     "timestamp": 1796876339,
     "text": "Day 226:",
-    "likes": 50,
+    "likes": 51,
     "images": [
       "https://static-forum.gipsyteam.ru/monthly_12_2026/post-6195-1796876335120_thumb.webp"
     ],
@@ -189633,7 +189633,7 @@
     "date": "11 декабря, 05:28",
     "timestamp": 1796963317,
     "text": "Day 227:",
-    "likes": 13,
+    "likes": 15,
     "images": [
       "https://static-forum.gipsyteam.ru/monthly_12_2026/post-6195-17969633137dd0_thumb.webp"
     ],
@@ -189658,5 +189658,23 @@
         "lux": 0
       }
     }
+  },
+  {
+    "id": "8341795",
+    "author": "Kazimir17",
+    "avatar": "https://forum.gipsyteam.com/img/imguser.png",
+    "rating": 4690,
+    "msgCount": 3307,
+    "regData": "15 лет на сайте",
+    "date": "11 декабря, 07:50",
+    "timestamp": 1796971817,
+    "text": "Если гора не идёт к Магомеду, то  Магомед идёт к горе )",
+    "likes": 0,
+    "images": [],
+    "videos": [],
+    "brBefore": null,
+    "brAfter": null,
+    "sessionResult": null,
+    "url": "https://forum.gipsyteam.ru/index.php?viewtopic=181676&view=findpost&p=8341795"
   }
 ]
