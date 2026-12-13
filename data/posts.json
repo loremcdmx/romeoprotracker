@@ -189741,7 +189741,7 @@
     "date": "13 декабря, 05:21",
     "timestamp": 1797135681,
     "text": "Day 228:",
-    "likes": 14,
+    "likes": 15,
     "images": [
       "https://static-forum.gipsyteam.ru/monthly_12_2026/post-6195-1797135665278_thumb.webp"
     ],
@@ -189766,5 +189766,23 @@
         "lux": 0
       }
     }
+  },
+  {
+    "id": "8342679",
+    "author": "Kosoy-glas",
+    "avatar": "https://www.gipsyteam.ru/upload/Avatar/default/1/7/3/9/173976.webp",
+    "rating": 480,
+    "msgCount": 2818,
+    "regData": "12 лет на сайте",
+    "date": "13 декабря, 09:53",
+    "timestamp": 1797152014,
+    "text": "batlebit, согласен ,хай идёт на покерстарс.Встретят достойно 🤣",
+    "likes": 0,
+    "images": [],
+    "videos": [],
+    "brBefore": null,
+    "brAfter": null,
+    "sessionResult": null,
+    "url": "https://forum.gipsyteam.ru/index.php?viewtopic=181676&view=findpost&p=8342679"
   }
 ]
