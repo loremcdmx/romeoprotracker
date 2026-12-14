@@ -189741,7 +189741,7 @@
     "date": "13 декабря, 05:21",
     "timestamp": 1797135681,
     "text": "Day 228:",
-    "likes": 37,
+    "likes": 38,
     "images": [
       "https://static-forum.gipsyteam.ru/monthly_12_2026/post-6195-1797135665278_thumb.webp"
     ],
@@ -189831,7 +189831,7 @@
     "date": "14 декабря, 03:38",
     "timestamp": 1797215909,
     "text": "Day 229:",
-    "likes": 8,
+    "likes": 11,
     "images": [
       "https://static-forum.gipsyteam.ru/monthly_12_2026/post-6195-1797215903a022_thumb.webp"
     ],
@@ -189856,5 +189856,23 @@
         "lux": 0
       }
     }
+  },
+  {
+    "id": "8343065",
+    "author": "Kazimir17",
+    "avatar": "https://forum.gipsyteam.com/img/imguser.png",
+    "rating": 4690,
+    "msgCount": 3308,
+    "regData": "15 лет на сайте",
+    "date": "14 декабря, 06:10",
+    "timestamp": 1797225013,
+    "text": "Катилася торба с высокого горба, в торбе были: хлеб, соль, пшеница, с кем ты хотел поделиться. Говори поскорей, не задерживай добрых и честных людей.",
+    "likes": 0,
+    "images": [],
+    "videos": [],
+    "brBefore": null,
+    "brAfter": null,
+    "sessionResult": null,
+    "url": "https://forum.gipsyteam.ru/index.php?viewtopic=181676&view=findpost&p=8343065"
   }
 ]
