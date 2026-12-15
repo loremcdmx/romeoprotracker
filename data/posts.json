@@ -189795,7 +189795,7 @@
     "date": "13 декабря, 18:33",
     "timestamp": 1797186838,
     "text": "Вот это контент... Вперед ТС!!!",
-    "likes": 0,
+    "likes": 1,
     "images": [],
     "videos": [],
     "brBefore": null,
@@ -189831,7 +189831,7 @@
     "date": "14 декабря, 03:38",
     "timestamp": 1797215909,
     "text": "Day 229:",
-    "likes": 36,
+    "likes": 37,
     "images": [
       "https://static-forum.gipsyteam.ru/monthly_12_2026/post-6195-1797215903a022_thumb.webp"
     ],
@@ -189921,7 +189921,7 @@
     "date": "15 декабря, 00:48",
     "timestamp": 1797292122,
     "text": "Трудовые будни",
-    "likes": 35,
+    "likes": 39,
     "images": [
       "https://static-forum.gipsyteam.ru/monthly_12_2026/post-207081-17972921094b9b_thumb.webp"
     ],
@@ -189997,7 +189997,7 @@
     "date": "15 декабря, 04:35",
     "timestamp": 1797305700,
     "text": "Day 230:",
-    "likes": 11,
+    "likes": 13,
     "images": [
       "https://static-forum.gipsyteam.ru/monthly_12_2026/post-6195-1797305669d839_thumb.webp"
     ],
@@ -190078,5 +190078,23 @@
     "brAfter": null,
     "sessionResult": null,
     "url": "https://forum.gipsyteam.ru/index.php?viewtopic=181676&view=findpost&p=8343621"
+  },
+  {
+    "id": "8343637",
+    "author": "chup",
+    "avatar": "https://www.gipsyteam.ru/upload/Avatar/default/1/6/0/9/160981.jpg",
+    "rating": 9091,
+    "msgCount": 1736,
+    "regData": "10 лет на сайте",
+    "date": "15 декабря, 09:13",
+    "timestamp": 1797322385,
+    "text": "[QUOTE]AceNJoker|AceNJoker @ 15.12.26\nСудя по выражению лица, это жидкий терминатор[/QUOTE]Под цвет обоев перекрасился",
+    "likes": 0,
+    "images": [],
+    "videos": [],
+    "brBefore": null,
+    "brAfter": null,
+    "sessionResult": null,
+    "url": "https://forum.gipsyteam.ru/index.php?viewtopic=181676&view=findpost&p=8343637"
   }
 ]
