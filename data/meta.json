@@ -1,11 +1,11 @@
 {
-  "bankroll": 592511,
+  "bankroll": 574146,
   "startBankroll": 10000,
   "targetBankroll": 10000000,
-  "day": 229,
+  "day": 230,
   "status": "active",
-  "lastUpdated": "2026-12-14T02:44:06.495Z",
-  "totalPosts": 9977,
+  "lastUpdated": "2026-12-15T03:44:42.325Z",
+  "totalPosts": 9978,
   "scrapedPages": 0,
   "chronicle": [],
   "authorName": "Romeopro",
@@ -6247,11 +6247,38 @@
       "url": "https://forum.gipsyteam.ru/index.php?viewtopic=181676&view=findpost&p=8343042",
       "tournaments": 162,
       "totalTournaments": 49112
+    },
+    {
+      "id": "8343569",
+      "date": "15 декабря, 04:35",
+      "timestamp": 1797305700,
+      "brBefore": 592511,
+      "brAfter": 574146,
+      "sessionResult": -18365,
+      "rooms": {
+        "before": {
+          "gg": 591074,
+          "ps": 1188,
+          "king": 232,
+          "coin": 17,
+          "lux": 0
+        },
+        "after": {
+          "gg": 572709,
+          "ps": 1188,
+          "king": 232,
+          "coin": 17,
+          "lux": 0
+        }
+      },
+      "url": "https://forum.gipsyteam.ru/index.php?viewtopic=181676&view=findpost&p=8343569",
+      "tournaments": 257,
+      "totalTournaments": 49369
     }
   ],
-  "totalTournaments": 49112,
-  "lastScrapeRun": "2026-12-15T03:18:19.800Z",
-  "postsChangedAt": "2026-12-15T03:18:19.841Z",
-  "postsHash": "6a050c1223dcc60d82277b342b9374b2910ced5f",
+  "totalTournaments": 49369,
+  "lastScrapeRun": "2026-12-15T03:44:42.325Z",
+  "postsChangedAt": "2026-12-15T03:44:42.359Z",
+  "postsHash": "1f58e0832802226c874ea22cc3c90488fcb9c97b",
   "recentCount": 250
 }
