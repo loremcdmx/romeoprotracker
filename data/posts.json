@@ -190235,7 +190235,7 @@
     "date": "16 декабря, 04:36",
     "timestamp": 1797392167,
     "text": "Day 231:",
-    "likes": 79,
+    "likes": 80,
     "images": [
       "https://static-forum.gipsyteam.ru/monthly_12_2026/post-6195-17973921557b21_thumb.webp"
     ],
@@ -190442,5 +190442,25 @@
     "brAfter": null,
     "sessionResult": null,
     "url": "https://forum.gipsyteam.ru/index.php?viewtopic=181676&view=findpost&p=8344311"
+  },
+  {
+    "id": "8344373",
+    "author": "MyLoveIsAmy",
+    "avatar": "https://www.gipsyteam.ru/upload/Avatar/default/1/0/9/1/109116.jpg",
+    "rating": 1924,
+    "msgCount": 778,
+    "regData": "10 лет на сайте",
+    "date": "17 декабря, 00:35",
+    "timestamp": 1797464141,
+    "text": "[QUOTE]Kravsunov|Kravsunov @ 17.12.26\nЕсть доказательства не честной игры?[/QUOTE] \n\n[VIDEO]",
+    "likes": 0,
+    "images": [],
+    "videos": [
+      "//www.youtube.com/embed/K_dZJ-FS_Ps"
+    ],
+    "brBefore": null,
+    "brAfter": null,
+    "sessionResult": null,
+    "url": "https://forum.gipsyteam.ru/index.php?viewtopic=181676&view=findpost&p=8344373"
   }
 ]
