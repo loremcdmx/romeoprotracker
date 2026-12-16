@@ -190235,7 +190235,7 @@
     "date": "16 декабря, 04:36",
     "timestamp": 1797392167,
     "text": "Day 231:",
-    "likes": 12,
+    "likes": 14,
     "images": [
       "https://static-forum.gipsyteam.ru/monthly_12_2026/post-6195-17973921557b21_thumb.webp"
     ],
@@ -190260,5 +190260,23 @@
         "lux": 0
       }
     }
+  },
+  {
+    "id": "8344008",
+    "author": "scorpchess",
+    "avatar": "https://forum.gipsyteam.com/img/imguser.png",
+    "rating": 1507,
+    "msgCount": 610,
+    "regData": "12 лет на сайте",
+    "date": "16 декабря, 06:31",
+    "timestamp": 1797399066,
+    "text": "А только меня волнует, что шахматная доска 9 клеток в ширину?",
+    "likes": 0,
+    "images": [],
+    "videos": [],
+    "brBefore": null,
+    "brAfter": null,
+    "sessionResult": null,
+    "url": "https://forum.gipsyteam.ru/index.php?viewtopic=181676&view=findpost&p=8344008"
   }
 ]
