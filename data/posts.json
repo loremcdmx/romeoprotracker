@@ -190235,7 +190235,7 @@
     "date": "16 декабря, 04:36",
     "timestamp": 1797392167,
     "text": "Day 231:",
-    "likes": 50,
+    "likes": 51,
     "images": [
       "https://static-forum.gipsyteam.ru/monthly_12_2026/post-6195-17973921557b21_thumb.webp"
     ],
@@ -190296,5 +190296,43 @@
     "brAfter": null,
     "sessionResult": null,
     "url": "https://forum.gipsyteam.ru/index.php?viewtopic=181676&view=findpost&p=8344069"
+  },
+  {
+    "id": "8344139",
+    "author": "Winter",
+    "avatar": "https://www.gipsyteam.ru/upload/Avatar/default/1/3/1/1/131143.jpg",
+    "rating": 11331,
+    "msgCount": 2402,
+    "regData": "12 лет на сайте",
+    "date": "16 декабря, 13:03",
+    "timestamp": 1797422586,
+    "text": "KIDLE0, меня сильно смущает, куда потеряли этого парня",
+    "likes": 0,
+    "images": [
+      "https://static-forum.gipsyteam.ru/monthly_12_2026/post-48301-1797422581edf8.jpg"
+    ],
+    "videos": [],
+    "brBefore": null,
+    "brAfter": null,
+    "sessionResult": null,
+    "url": "https://forum.gipsyteam.ru/index.php?viewtopic=181676&view=findpost&p=8344139"
+  },
+  {
+    "id": "8344143",
+    "author": "KIDLE0",
+    "avatar": "https://www.gipsyteam.ru/upload/Avatar/default/1/7/6/1/176189.webp",
+    "rating": 315,
+    "msgCount": 517,
+    "regData": "15 лет на сайте",
+    "date": "16 декабря, 13:09",
+    "timestamp": 1797422957,
+    "text": "[QUOTE]Winter|Winter @ 16.12.26\nKIDLE0, меня сильно смущает, куда потеряли этого парня[/QUOTE]В белых трениках на такой вписке слишком опасно Городецкий в обуви сразу конкурента почует.",
+    "likes": 0,
+    "images": [],
+    "videos": [],
+    "brBefore": null,
+    "brAfter": null,
+    "sessionResult": null,
+    "url": "https://forum.gipsyteam.ru/index.php?viewtopic=181676&view=findpost&p=8344143"
   }
 ]
