@@ -190889,7 +190889,7 @@
     "date": "19 декабря, 04:05",
     "timestamp": 1797649522,
     "text": "Day 234:",
-    "likes": 24,
+    "likes": 27,
     "images": [
       "https://static-forum.gipsyteam.ru/monthly_12_2026/post-6195-179764951325aa_thumb.webp"
     ],
@@ -190914,5 +190914,41 @@
         "lux": 0
       }
     }
+  },
+  {
+    "id": "8345542",
+    "author": "Kazimir17",
+    "avatar": "https://forum.gipsyteam.com/img/imguser.png",
+    "rating": 4690,
+    "msgCount": 3313,
+    "regData": "15 лет на сайте",
+    "date": "19 декабря, 09:05",
+    "timestamp": 1797667541,
+    "text": "[QUOTE]dark_light|dark_light @ 18.12.26\nЭто глубокий философский вопрос, что лучше: заработать 600к за 50к мтт  невероятным образом или быть должным 3кк, играя еще лучше.[/QUOTE]\"Лучше быть богатым и здоровым, лучше водку пить, чем воевать...\"",
+    "likes": 0,
+    "images": [],
+    "videos": [],
+    "brBefore": null,
+    "brAfter": null,
+    "sessionResult": null,
+    "url": "https://forum.gipsyteam.ru/index.php?viewtopic=181676&view=findpost&p=8345542"
+  },
+  {
+    "id": "8345543",
+    "author": "Kazimir17",
+    "avatar": "https://forum.gipsyteam.com/img/imguser.png",
+    "rating": 4690,
+    "msgCount": 3313,
+    "regData": "15 лет на сайте",
+    "date": "19 декабря, 09:11",
+    "timestamp": 1797667862,
+    "text": "У РомеоПро затяжной (5 дней или 4) апстрик.",
+    "likes": 0,
+    "images": [],
+    "videos": [],
+    "brBefore": null,
+    "brAfter": null,
+    "sessionResult": null,
+    "url": "https://forum.gipsyteam.ru/index.php?viewtopic=181676&view=findpost&p=8345543"
   }
 ]
