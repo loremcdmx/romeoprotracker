@@ -190889,7 +190889,7 @@
     "date": "19 декабря, 04:05",
     "timestamp": 1797649522,
     "text": "Day 234:",
-    "likes": 44,
+    "likes": 45,
     "images": [
       "https://static-forum.gipsyteam.ru/monthly_12_2026/post-6195-179764951325aa_thumb.webp"
     ],
@@ -190950,5 +190950,23 @@
     "brAfter": null,
     "sessionResult": null,
     "url": "https://forum.gipsyteam.ru/index.php?viewtopic=181676&view=findpost&p=8345543"
+  },
+  {
+    "id": "8345621",
+    "author": "Meistars",
+    "avatar": "https://www.gipsyteam.ru/upload/Avatar/default/1/0/1/4/101464.jpg",
+    "rating": -142,
+    "msgCount": 739,
+    "regData": "10 лет на сайте",
+    "date": "19 декабря, 12:54",
+    "timestamp": 1797681282,
+    "text": "Вот что значит уменьшить количество столов. Видимо это осознанное действие.",
+    "likes": 0,
+    "images": [],
+    "videos": [],
+    "brBefore": null,
+    "brAfter": null,
+    "sessionResult": null,
+    "url": "https://forum.gipsyteam.ru/index.php?viewtopic=181676&view=findpost&p=8345621"
   }
 ]
