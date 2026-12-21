@@ -191123,7 +191123,7 @@
     "date": "21 декабря, 06:59",
     "timestamp": 1797832741,
     "text": "Day 236:",
-    "likes": 45,
+    "likes": 47,
     "images": [
       "https://static-forum.gipsyteam.ru/monthly_12_2026/post-6195-1797832728b2d3_thumb.webp"
     ],
@@ -191148,5 +191148,23 @@
         "lux": 0
       }
     }
+  },
+  {
+    "id": "8346487",
+    "author": "ТОП-менеджер",
+    "avatar": "https://www.gipsyteam.ru/upload/Avatar/default/1/7/1/7/171758.webp",
+    "rating": 473,
+    "msgCount": 46,
+    "regData": "1 год на сайте",
+    "date": "21 декабря, 09:50",
+    "timestamp": 1797843005,
+    "text": "Чё занес то? Куда личный секретарь делся?",
+    "likes": 0,
+    "images": [],
+    "videos": [],
+    "brBefore": null,
+    "brAfter": null,
+    "sessionResult": null,
+    "url": "https://forum.gipsyteam.ru/index.php?viewtopic=181676&view=findpost&p=8346487"
   }
 ]
