@@ -190889,7 +190889,7 @@
     "date": "19 декабря, 03:05",
     "timestamp": 1797649522,
     "text": "Day 234:",
-    "likes": 76,
+    "likes": 77,
     "images": [
       "https://static-forum.gipsyteam.ru/monthly_12_2026/post-6195-179764951325aa_thumb.webp"
     ],
@@ -191015,7 +191015,7 @@
     "date": "20 декабря, 05:09",
     "timestamp": 1797739761,
     "text": "Day 235:",
-    "likes": 28,
+    "likes": 29,
     "images": [
       "https://static-forum.gipsyteam.ru/monthly_12_2026/post-6195-1797739759d512_thumb.webp"
     ],
@@ -191094,5 +191094,23 @@
     "brAfter": null,
     "sessionResult": null,
     "url": "https://forum.gipsyteam.ru/index.php?viewtopic=181676&view=findpost&p=8346404"
+  },
+  {
+    "id": "8346409",
+    "author": "Ardmor",
+    "avatar": "https://www.gipsyteam.ru/upload/Avatar/default/1/1/2/3/112375.jpg",
+    "rating": 3590,
+    "msgCount": 585,
+    "regData": "9 лет на сайте",
+    "date": "21 декабря, 04:21",
+    "timestamp": 1797823285,
+    "text": "Новости ботофермы уже никого не интересуют, судя по активности в теме? Это прискорбно",
+    "likes": 0,
+    "images": [],
+    "videos": [],
+    "brBefore": null,
+    "brAfter": null,
+    "sessionResult": null,
+    "url": "https://forum.gipsyteam.ru/index.php?viewtopic=181676&view=findpost&p=8346409"
   }
 ]
