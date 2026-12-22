@@ -1139,6 +1139,7 @@ const MarathonChart = memo(function MarathonChart(props) {
     : <SessionMarathonChart {...props} allPoints={allPoints} grouping={grouping} setGrouping={setGrouping}/>
 })
 
+const LINE_STOP_COLORS = { light:{ up:'#2e8b3a', down:'#c8362e' }, dark:{ up:'#76d982', down:'#ff665d' } }
 const SessionMarathonChart = memo(function SessionMarathonChart({ allPoints, startBR, setLightbox, period, setPeriod, grouping, setGrouping, lang, t, light = false }) {
   const [tip, setTip]     = useState(null)
   const [tipVisible, setTipVisible] = useState(false)
@@ -2234,7 +2235,9 @@ const SessionMarathonChart = memo(function SessionMarathonChart({ allPoints, sta
   const lineStops = (() => {
     if (!coords.length) return []
     const pctOfX = x => Math.max(0, Math.min(100, ((x - pL) / Math.max(W - pL - pR, 1)) * 100))
-    const colorFor = profit => profit >= 0 ? (light ? '#2e8b3a' : '#76d982') : (light ? '#c8362e' : '#ff665d')
+    // A tone, not a colour: the theme picks the colour at render time, so
+    // switching it does not re-run this whole label solver.
+    const colorFor = profit => profit >= 0 ? 'up' : 'down'
     const stops = []
     const pushStop = (offset, color) => {
       const clamped = Math.max(0, Math.min(100, offset))
@@ -2436,7 +2439,7 @@ const SessionMarathonChart = memo(function SessionMarathonChart({ allPoints, sta
       xLabelExtraBottom, mttUnit, xLabelItems, allTimeMilestones, peakCallout,
       sessionProfits, lineStops, markerGroups, latestMarkerX, markerVisuals,
     }
-  }, [allPoints, windowPoints, periodDistancePoints, rangeStartPoint, points, hasMultipleYears, startBR, period, isMobile, lang, t, light])
+  }, [allPoints, windowPoints, periodDistancePoints, rangeStartPoint, points, hasMultipleYears, startBR, period, isMobile, lang, t])
 
   const linePath = chartGeom?.linePath || ''
   useEffect(() => {
@@ -2511,7 +2514,7 @@ const SessionMarathonChart = memo(function SessionMarathonChart({ allPoints, sta
           </linearGradient>
           <linearGradient id="mcLineGrad" x1={pL} y1="0" x2={W-pR} y2="0" gradientUnits="userSpaceOnUse">
             {lineStops.map((stop, i) => (
-              <stop key={`${stop.offset}-${i}`} offset={stop.offset} stopColor={stop.color}/>
+              <stop key={`${stop.offset}-${i}`} offset={stop.offset} stopColor={LINE_STOP_COLORS[light ? 'light' : 'dark'][stop.color]}/>
             ))}
           </linearGradient>
           <radialGradient id="mcPlotGlow" cx="86%" cy="18%" r="72%">
