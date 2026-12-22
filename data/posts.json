@@ -191123,7 +191123,7 @@
     "date": "21 декабря, 06:59",
     "timestamp": 1797832741,
     "text": "Day 236:",
-    "likes": 135,
+    "likes": 136,
     "images": [
       "https://static-forum.gipsyteam.ru/monthly_12_2026/post-6195-1797832728b2d3_thumb.webp"
     ],
@@ -191269,7 +191269,7 @@
     "date": "21 декабря, 19:35",
     "timestamp": 1797878132,
     "text": "Потом не спрашивайте где заносы . Запустил стрим на твиче и кике",
-    "likes": 10,
+    "likes": 11,
     "images": [
       "https://static-forum.gipsyteam.ru/monthly_12_2026/post-187091-1797878123a96_thumb.webp"
     ],
@@ -191307,7 +191307,7 @@
     "date": "22 декабря, 05:40",
     "timestamp": 1797914440,
     "text": "Day 237:",
-    "likes": 21,
+    "likes": 22,
     "images": [
       "https://static-forum.gipsyteam.ru/monthly_12_2026/post-6195-179791441790af_thumb.webp"
     ],
@@ -191332,5 +191332,23 @@
         "lux": 0
       }
     }
+  },
+  {
+    "id": "8347109",
+    "author": "Rob31",
+    "avatar": "https://forum.gipsyteam.com/img/imguser.png",
+    "rating": 500,
+    "msgCount": 281,
+    "regData": "6 лет на сайте",
+    "date": "22 декабря, 13:59",
+    "timestamp": 1797944381,
+    "text": "pokerpain, где заносы?",
+    "likes": 0,
+    "images": [],
+    "videos": [],
+    "brBefore": null,
+    "brAfter": null,
+    "sessionResult": null,
+    "url": "https://forum.gipsyteam.ru/index.php?viewtopic=181676&view=findpost&p=8347109"
   }
 ]
