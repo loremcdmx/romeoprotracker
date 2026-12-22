@@ -84,6 +84,15 @@ describe('posts.vol.json: likes, ratings and avatars of the posts before the rec
     })
   })
 
+  it('an author whose old posts disagree gets the values of the latest of them', () => {
+    const posts = samplePosts(6).map((p) => ({ ...p, author: 'Romeopro' }))
+    posts[1].rating = 20
+    posts[3].rating = 30
+    posts[3].avatar = '/img/latest.png'
+    posts[5].avatar = '/img/tail.png'
+    expect(buildVolatileOverlay(buildCompactPosts(posts), { tailCount: 2 }).u).toEqual({ Romeopro: [30, '/img/latest.png'] })
+  })
+
   it('is empty while the thread is not longer than the tail, and for no data', () => {
     expect(buildVolatileOverlay(buildCompactPosts(samplePosts(5)))).toEqual({ l: [], u: {} })
     expect(buildVolatileOverlay(null)).toEqual({ l: [], u: {} })
@@ -98,6 +107,9 @@ describe('posts.vol.json: likes, ratings and avatars of the posts before the rec
     expect(overlay.l).toHaveLength(r.compact.posts.length - r.recent.posts.length)
     expect(overlay.l.length).toBeGreaterThan(0)
     expect(overlay).toEqual(JSON.parse(JSON.stringify(buildVolatileOverlay(r.compact))))
+    // The same list goes to `git add`: a file missing here is written and never published.
+    const listed = r.output.match(/Local-only mode: updated (.*), skipped/)[1].split(', ')
+    expect(listed.sort()).toEqual(fs.readdirSync(path.join(r.dir, 'data')).map((f) => `data/${f}`).sort())
   })
 })
 

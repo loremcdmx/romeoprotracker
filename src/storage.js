@@ -135,6 +135,9 @@ const BOOTSTRAP_TIMEOUT_MS = IS_TEST ? 150 : 1800
 // posts payload needs far longer than the headers do on a slow link, but a body
 // that stops arriving must still end in a timeout instead of hanging forever.
 const HEAVY_BODY_TIMEOUT_MS = IS_TEST ? 300 : 30000
+// posts.vol.json is optional (about 25 KB): when it does not come at once, the
+// full archive is the answer, and it must not wait behind a stalled request.
+const OVERLAY_TIMEOUT_MS = IS_TEST ? 150 : 2500
 const SOURCE_SETTLE_MS = IS_TEST ? 0 : 1400
 // A raw copy cut because another source covers it is restarted when that
 // source's posts have not produced response headers this long after the cut.
@@ -1023,7 +1026,7 @@ function deliverLateSources(background) {
 // before the tail taken from posts.vol.json. A new object: the cached one is
 // never changed. Whether the overlay really belongs to the delta is decided by
 // mergeRecentIntoCompact's prefix hash over the result, nothing is trusted here.
-function applyVolatileOverlay(compact, overlay) {
+export function applyVolatileOverlay(compact, overlay) {
   const likes = overlay?.l
   const users = overlay?.u
   if (!Array.isArray(likes) || !users || likes.length > compact.posts.length) return null
@@ -1059,7 +1062,7 @@ async function tryDeltaDownload(base, baseCompact, knownMeta) {
     // Only when the prefix hash is the one thing in the way: any other refusal
     // (another run's counts or stamp, a tail id the cache lacks) stays as it was.
     if (!merged && recent?.prefixHash != null && mergeRecentIntoCompact(baseCompact, { ...recent, prefixHash: null }, knownMeta)) {
-      const overlay = await fetchJson(`${base}/posts.vol.json`, JSON_FETCH_TIMEOUT_MS)
+      const overlay = await fetchJson(`${base}/posts.vol.json`, OVERLAY_TIMEOUT_MS)
       const refreshed = applyVolatileOverlay(baseCompact, overlay)
       if (refreshed) merged = mergeRecentIntoCompact(refreshed, recent, knownMeta)
     }

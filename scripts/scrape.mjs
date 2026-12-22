@@ -59,6 +59,9 @@ function stampPostsHash(merged, meta) {
   }
 }
 
+// Everything a run writes and commits, in every mode.
+const DATA_FILES = ['data/posts.json', 'data/meta.json', 'data/posts.min.json', 'data/posts.recent.json', 'data/posts.vol.json']
+
 async function persistScrapeOutputs({
   posts,
   meta = null,
@@ -656,7 +659,7 @@ async function main() {
       posts,
       meta,
       writeCompact: true,
-      gitFiles: ['data/posts.json', 'data/meta.json', 'data/posts.min.json', 'data/posts.recent.json', 'data/posts.vol.json'],
+      gitFiles: DATA_FILES,
       commitMessage: `scraper: translate ${done} Romeo posts to en/es`,
     })
     return
@@ -754,7 +757,7 @@ async function main() {
       posts,
       meta,
       writeCompact: true,
-      gitFiles: ['data/posts.json', 'data/meta.json', 'data/posts.min.json', 'data/posts.recent.json', 'data/posts.vol.json'],
+      gitFiles: DATA_FILES,
       commitMessage: msg,
     })
     return
@@ -1089,7 +1092,7 @@ async function main() {
     posts: merged,
     meta,
     writeCompact: true,
-    gitFiles: ['data/posts.json', 'data/meta.json', 'data/posts.min.json', 'data/posts.recent.json', 'data/posts.vol.json'],
+    gitFiles: DATA_FILES,
     commitMessage: msg,
   })
 }

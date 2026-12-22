@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { CACHE_KEY } from './cacheConfig.js'
-import { expandPosts, mergeRecentIntoCompact } from './storage.js'
+import { applyVolatileOverlay, expandPosts, mergeRecentIntoCompact } from './storage.js'
 import { buildVolatileOverlay, hashCompactPrefix } from '../scripts/lib/compact-posts.mjs'
 
 const MIN = 60 * 1000
@@ -269,6 +269,38 @@ describe('fast loading: SWR, progressive bootstrap, and delta merges', () => {
       const { fresh, asked } = await revalidate({ overlay, recent: recentOf(now) })
       expect(asked(isHeavy)).toBe(1)
       expect(fresh.posts).toEqual(expandPosts(now))
+    })
+
+    it('an overlay that never arrives holds the full download back for 2.5 s, not for the 6.5 s of a data request', async () => {
+      const now = nowCompact()
+      const { fetchPublicData } = await loadStorage()
+      localStorage.setItem(CACHE_KEY, JSON.stringify({ ts: Date.now() - 10 * MIN, compact: makeCompact(['1', '2', '3', '4', '5']), meta: BASE, source: 'cached' }))
+      let askedAt = null
+      let heavyAt = null
+      const { fetchSpy } = slowFetch((href) => {
+        const raw = isRaw(href)
+        if (isMeta(href)) return { delay: 50, body: raw ? AHEAD : BASE }
+        if (isRecent(href)) return { delay: 50, body: recentOf(now) }
+        if (isOverlay(href)) { askedAt ??= Date.now(); return { hang: true } }
+        heavyAt ??= Date.now()
+        return { delay: 200, body: now }
+      })
+      vi.stubGlobal('fetch', fetchSpy)
+      const onFresher = vi.fn()
+      await settle(fetchPublicData({ onFresher, staleWhileRevalidate: true }))
+      await vi.advanceTimersByTimeAsync(8000)
+      expect(heavyAt - askedAt).toBeGreaterThanOrEqual(2500)
+      expect(heavyAt - askedAt).toBeLessThan(3000)
+      expect(onFresher.mock.calls.at(-1)[0].posts).toEqual(expandPosts(now))
+    })
+
+    it('the cached archive itself is never changed, whether or not the result is accepted', () => {
+      const cached = makeCompact(['1', '2', '3', '4', '5'])
+      const before = structuredClone(cached)
+      const result = applyVolatileOverlay(cached, overlayOf(nowCompact()))
+      expect(result.posts[1].l).toBe(77)
+      expect(result.avatars).toContain('/img/romeo-new.png')
+      expect(cached).toEqual(before)
     })
 
     it('an edited old post is not something the overlay can fix: full download', async () => {
