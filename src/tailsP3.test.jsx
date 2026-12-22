@@ -35,6 +35,9 @@ describe('B-1: while only the newest posts have arrived', () => {
     const pager = document.querySelector('.pagination')
     expect(pager.textContent).toContain('1–20 из …')
     expect(pager.textContent).not.toContain('45')
+    // three pages have arrived, but the third is not the last one
+    const labels = [...pager.querySelectorAll('.page-btn, span.page-info')].map(el => el.textContent)
+    expect(labels.slice(0, 5)).toEqual(['‹', '1', '2', '3', '…'])
     expect(screen.queryByText('Активность постов')).toBeNull()
   })
 
@@ -89,6 +92,13 @@ describe('C-1: the date of a post from another year names the year', () => {
     expect(isOtherYear(null)).toBe(false)
   })
 
+  it('in the popup of the top list', async () => {
+    const old = NOW - 400 * 86400
+    render(<SidebarTopList posts={[post({ timestamp: old })]} setLightbox={() => {}} lang="ru" />)
+    fireEvent.mouseEnter(screen.getByTestId('sidebar-top-item-0'))
+    expect(await screen.findByTestId('sidebar-top-popup')).toHaveTextContent(fmtDateTimeLang(old, 'ru', true))
+  })
+
   it('in the hover title of a card', async () => {
     const old = NOW - 400 * 86400
     await mount({ posts: [post({ timestamp: old }), post({ id: '2', timestamp: NOW - 60 })] })
@@ -120,6 +130,14 @@ describe('F-2: a milestone plate over a dense line', () => {
     expect(covers(placed, dense)).toBe(false)
     expect(placed.bottom).toBeLessThan(150)
     expect(placed.top).toBeGreaterThan(frame.pT)
+  })
+
+  it('does not land on a neighbouring plate', () => {
+    const first = milestonePlateRect('recovery', point, false, frame, dense)
+    expect(first.lifted).toBe(true)
+    const placed = milestonePlateRect('recovery', point, false, frame, dense, [first])
+    expect(covers(placed, dense)).toBe(false)
+    expect(placed.right <= first.left || placed.left >= first.right || placed.bottom <= first.top || placed.top >= first.bottom).toBe(true)
   })
 
   it('keeps its height when a sideways spot is enough', () => {
@@ -178,6 +196,15 @@ describe('R-2: a click pins the mouse tooltip of the marathon chart', () => {
     fireEvent.click(capture(), { clientX: 200 })
     await waitFor(() => expect(tooltip().dataset.pinned).toBe('true'))
     close()
+    await waitFor(() => expect(tooltip()).toBeNull())
+  })
+
+  it('a popup of another widget closes it', async () => {
+    await mount()
+    await open(200)
+    fireEvent.click(capture(), { clientX: 200 })
+    await waitFor(() => expect(tooltip().dataset.pinned).toBe('true'))
+    fireEvent.mouseEnter(document.querySelector('[data-testid="pace-chart"] .pace-segment'))
     await waitFor(() => expect(tooltip()).toBeNull())
   })
 

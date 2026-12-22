@@ -950,7 +950,7 @@ function pinnedHeaderBottom() {
   }, 0)
 }
 
-export function milestonePlateRect(type, point, isMobile, frame, line = null) {
+export function milestonePlateRect(type, point, isMobile, frame, line = null, others = []) {
   const layout = MILESTONE_PLATE_LAYOUTS[type]?.[isMobile ? 'mobile' : 'desktop']
   if (!layout || !point) return null
   const { W, pL, pR, pT, plotBottom } = frame
@@ -960,6 +960,7 @@ export function milestonePlateRect(type, point, isMobile, frame, line = null) {
   const maxCy = plotBottom - layout.height / 2 - 5
   let cx = clampNumber(point.x + layout.dx, minCx, maxCx)
   let cy = clampNumber(point.y + layout.dy, minCy, maxCy)
+  let lifted = false
   if (line && line.length > 1) {
     const margin = isMobile ? 3.6 : 3
     const onLine = (x, y) => {
@@ -988,11 +989,15 @@ export function milestonePlateRect(type, point, isMobile, frame, line = null) {
       }
       return false
     }
+    // at another height the plate must not land on a neighbour either
+    const onPlate = (x, y) => others.some(o => Math.abs(x - o.cx) < (layout.width + o.layout.width) / 2 + 2
+      && Math.abs(y - o.cy) < (layout.height + o.layout.height) / 2 + 2)
+    const taken = (x, y) => onLine(x, y) || (y !== cy && onPlate(x, y))
     const freeCx = y => {
-      if (!onLine(cx, y)) return cx
+      if (!taken(cx, y)) return cx
       for (let step = 4; step <= 96; step += 4) {
-        if (cx - step >= minCx && !onLine(cx - step, y)) return cx - step
-        if (cx + step <= maxCx && !onLine(cx + step, y)) return cx + step
+        if (cx - step >= minCx && !taken(cx - step, y)) return cx - step
+        if (cx + step <= maxCx && !taken(cx + step, y)) return cx + step
       }
       return null
     }
@@ -1006,10 +1011,10 @@ export function milestonePlateRect(type, point, isMobile, frame, line = null) {
         if (x != null) { spot = { x, y }; break }
       }
     }
-    if (spot) { cx = spot.x; cy = spot.y }
+    if (spot) { lifted = spot.y !== cy; cx = spot.x; cy = spot.y }
   }
   return {
-    layout, cx, cy,
+    layout, cx, cy, lifted,
     left:cx - layout.width / 2, right:cx + layout.width / 2,
     top:cy - layout.height / 2, bottom:cy + layout.height / 2,
   }
@@ -1884,11 +1889,17 @@ const SessionMarathonChart = memo(function SessionMarathonChart({ allPoints, sta
       }
     }
 
-    return [
+    const milestones = [
       create('recovery', recoveryIndex, recoveryLabel),
       create('best', bestDay?.profit > 0 ? bestDay.lastIndex : -1, formatBestDay(bestDay?.profit || 0)),
       create('twoHundred', twoHundredIndex, '$200k'),
     ].filter(Boolean)
+    for (const m of milestones) {
+      if (!m.plate?.lifted) continue
+      const others = milestones.filter(o => o !== m && o.plate).map(o => o.plate)
+      m.plate = milestonePlateRect(m.type, m.point, isMobile, { W, pL, pR, pT, plotBottom }, coords, others)
+    }
+    return milestones
   })()
   const peakCallout = (() => {
     if (!points.length) return null
@@ -2504,7 +2515,7 @@ const SessionMarathonChart = memo(function SessionMarathonChart({ allPoints, sta
       longPressOpened.current = true
       const p = nearest.p
       announceHoverPopupOpen()
-      openTipState({ p, profit:nearest.profit, x:nearest.x, y:nearest.y, screenY: sy, groupCount:nearest.count, sessions:nearest.sessions, totalMTT:cumMTT[nearest.end] || null })
+      openTipState({ p, profit:nearest.profit, x:nearest.x, y:nearest.y, screenY: sy, groupCount:nearest.count, sessions:nearest.sessions, totalMTT:cumMTT[nearest.end] || null, pinned:true })
     }, 300)
   }
   const handleTouchEnd = e => {
@@ -4192,13 +4203,13 @@ function Paginator({ page, totalPages, onPage, perPage, onPerPage, total, partia
   const pages = []
   const delta = isMob ? 1 : 2
   for (let i = 1; i <= totalPages; i++) {
-    if (i === 1 || i === totalPages || (i >= page - delta && i <= page + delta)) {
+    if (i === 1 || (i === totalPages && !partial) || (i >= page - delta && i <= page + delta)) {
       pages.push(i)
     } else if (pages[pages.length-1] !== '…') {
       pages.push('…')
     }
   }
-  if (partial) pages.push('…')
+  if (partial && pages[pages.length-1] !== '…') pages.push('…')
   return (
     <nav className="pagination" aria-label={`${tr('tab_feed')}: ${tr('page_number')}`}>
       <button type="button" className="page-btn" disabled={page===1} onClick={()=>onPage(page-1)}
@@ -5796,7 +5807,7 @@ export default function App() {
                 </button>
               )}
               {feedPosts.length===0
-                ? <div className="empty-state">{isPartial ? t('loading') : t('empty_no_posts_filters')}</div>
+                ? <div className="empty-state">{isPartial ? t('archive_loading') : t('empty_no_posts_filters')}</div>
                 : <>
                   <Paginator page={safePage} totalPages={totalPages} onPage={goPage}
                     perPage={perPage} onPerPage={setPerPage} total={feedPosts.length} partial={isPartial} lang={lang} />
