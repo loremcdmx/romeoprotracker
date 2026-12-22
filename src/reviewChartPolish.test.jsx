@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import App from './App.jsx'
 import * as responsive from './hooks/useIsMobile.js'
 import { fetchPublicData } from './storage.js'
@@ -65,6 +65,7 @@ describe('marathon chart polish', () => {
     fetchPublicData.mockResolvedValue({ posts: [], meta, leaderboards: null })
     render(<App />)
     await screen.findByTestId('pace-widget')
+    await act(async () => {}) // let the load settle: a hover right after the mount can be lost
     return document.querySelector('.marathon-chart .mc-svg')
   }
 

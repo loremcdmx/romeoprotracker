@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import App, { SidebarTopList } from './App.jsx'
 import * as responsive from './hooks/useIsMobile.js'
 import { fetchPublicData } from './storage.js'
@@ -69,6 +69,7 @@ describe('tooltip and label geometry', () => {
       mockData(replayMeta(count, extra))
       render(<App />)
       await screen.findByTestId('pace-widget')
+      await act(async () => {}) // let the load settle: a hover right after the mount can be lost
 
       const badge = document.querySelector('.mc-peak-callout-bg')
       const plates = [...document.querySelectorAll('.mc-milestone-plate')]
@@ -110,6 +111,7 @@ describe('tooltip and label geometry', () => {
       }
       render(<App />)
       await screen.findByTestId('pace-widget')
+      await act(async () => {}) // let the load settle: a hover right after the mount can be lost
       const svg = document.querySelector('.marathon-chart .mc-svg')
       svg.getBoundingClientRect = () => ({ left: 0, top: 0, width: 360, height: 438 })
       fireEvent.touchStart(svg, { touches: [{ clientX: 300, clientY }] })
@@ -180,6 +182,7 @@ describe('tooltip and label geometry', () => {
       })
       render(<App />)
       const widget = await screen.findByTestId('session-mtt-widget')
+      await act(async () => {}) // let the load settle: a hover right after the mount can be lost
       const scale = svg.width / viewBoxW
       const bar = widget.querySelectorAll('.smtt-bar')[index]
       fireEvent.mouseMove(widget.querySelector('[data-testid="smtt-hover-capture"]'),
@@ -271,6 +274,7 @@ describe('tooltip and label geometry', () => {
       })
       render(<App />)
       await screen.findByTestId('pace-widget')
+      await act(async () => {}) // let the load settle: a hover right after the mount can be lost
       fireEvent.mouseEnter(document.querySelector('.activity-bar'))
       const tooltip = await waitFor(() => {
         const el = document.querySelector('.chart-tooltip')
@@ -384,6 +388,7 @@ describe('tooltip and label geometry', () => {
       mockData({ startBankroll: 10000, totalTournaments: total, brHistory, lastUpdated: new Date().toISOString() })
       render(<App />)
       const widget = await screen.findByTestId('pace-widget')
+      await act(async () => {}) // let the load settle: a hover right after the mount can be lost
 
       const values = [...widget.querySelectorAll('.pace-chart-value')]
       const xLabels = [...widget.querySelectorAll('.pace-x-label')]

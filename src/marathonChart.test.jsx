@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import App from './App.jsx'
 import { translate } from './i18n.js'
 import { fetchPublicData } from './storage.js'
@@ -50,6 +50,7 @@ function groupingControl() {
 async function mount() {
   const view = render(<App />)
   await screen.findByTestId('pace-widget')
+  await act(async () => {}) // let the load settle: a hover right after the mount can be lost
   return view
 }
 

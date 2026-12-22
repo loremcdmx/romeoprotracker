@@ -3,7 +3,7 @@
 //   NUM-3 a session bar that absorbs earlier reports shows their combined money
 //   NUM-P2 one report in the week/month window is not a pace for any widget
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import App, { buildSessionMttRows } from './App.jsx'
 import { REAL_HISTORY, replayMeta } from './realHistoryFixture.js'
 import { samplePacePath, segmentTouchesRect } from './paceLabels.js'
@@ -35,6 +35,7 @@ async function mount(meta, ls = {}) {
   fetchPublicData.mockResolvedValue({ posts: [], meta: structuredClone(meta) })
   render(<App />)
   await waitFor(() => expect(document.querySelector('.marathon-chart')).toBeTruthy())
+  await act(async () => {}) // let the load settle: a hover right after the mount can be lost
 }
 
 // ─── UI-4 ────────────────────────────────────────────────────────────────────
