@@ -4,7 +4,7 @@ import {
   timeAgo, fmtBR, fmtNum, fmtInt, fmtExact, fmtExactSigned, fmtDateShort, extractDay, extractBR,
   fk, fkAbs, fmtMoneyShort, fmtMoneyTick, ROMEO_RE, autoCloseQuotes, stripQuoteTags, extractQuoteBody,
   pl, plural, safeHttpUrl,
-  warsawDayKey, warsawParts, fmtDateTimeLang, spansMultipleYears,
+  warsawDayKey, warsawParts, fmtDateTimeLang, spansMultipleYears, isOtherYear,
 } from './utils.js'
 import { createTranslator, DEFAULT_LANG, FORUM_WORD, LANG_DICT, fmtDateShortLang } from './i18n.js'
 import { computeFixedPopupLayout, computePointTooltipLayout, computeSvgTooltipLayout, computeTouchSheetLayout, findHoverListIndexAtPoint, getZoomedViewportMetrics, watchPopupContentLoad } from './floating.js'
@@ -772,7 +772,7 @@ const PaceMiniChart = memo(function PaceMiniChart({ segments, binSize, unit, cou
               {isLatest && <circle className="pace-dot-latest-ring" cx={cx} cy={rateY} r="8.4"/>}
               <circle className="pace-dot" cx={cx} cy={rateY} r={isLatest ? 5 : 3.8}/>
               {valueSpot && (
-                <text className={`pace-chart-value ${tone} ${valueSpot.anchor === 'end' ? 'edge' : valueSpot.anchor === 'start' ? 'edge-start' : ''}`} x={valueSpot.x} y={valueSpot.baseline}>
+                <text className={`pace-chart-value ${tone} ${valueSpot.anchor === 'end' ? 'edge' : valueSpot.anchor === 'start' ? 'edge-start' : ''} ${valueSpot.overLine ? 'over-line' : ''}`} x={valueSpot.x} y={valueSpot.baseline}>
                   {valueLabelText(seg)}
                 </text>
               )}
@@ -950,19 +950,21 @@ function pinnedHeaderBottom() {
   }, 0)
 }
 
-function milestonePlateRect(type, point, isMobile, frame, line = null) {
+export function milestonePlateRect(type, point, isMobile, frame, line = null) {
   const layout = MILESTONE_PLATE_LAYOUTS[type]?.[isMobile ? 'mobile' : 'desktop']
   if (!layout || !point) return null
   const { W, pL, pR, pT, plotBottom } = frame
   const minCx = pL + layout.width / 2 + 5
   const maxCx = W - pR - layout.width / 2 - 5
+  const minCy = pT + layout.height / 2 + 5
+  const maxCy = plotBottom - layout.height / 2 - 5
   let cx = clampNumber(point.x + layout.dx, minCx, maxCx)
-  const cy = clampNumber(point.y + layout.dy, pT + layout.height / 2 + 5, plotBottom - layout.height / 2 - 5)
+  let cy = clampNumber(point.y + layout.dy, minCy, maxCy)
   if (line && line.length > 1) {
     const margin = isMobile ? 3.6 : 3
-    const top = cy - layout.height / 2 - margin
-    const bottom = cy + layout.height / 2 + margin
-    const onLine = x => {
+    const onLine = (x, y) => {
+      const top = y - layout.height / 2 - margin
+      const bottom = y + layout.height / 2 + margin
       const left = x - layout.width / 2 - margin
       const right = x + layout.width / 2 + margin
       for (let i = 1; i < line.length; i++) {
@@ -986,12 +988,25 @@ function milestonePlateRect(type, point, isMobile, frame, line = null) {
       }
       return false
     }
-    if (onLine(cx)) {
+    const freeCx = y => {
+      if (!onLine(cx, y)) return cx
       for (let step = 4; step <= 96; step += 4) {
-        if (cx - step >= minCx && !onLine(cx - step)) { cx -= step; break }
-        if (cx + step <= maxCx && !onLine(cx + step)) { cx += step; break }
+        if (cx - step >= minCx && !onLine(cx - step, y)) return cx - step
+        if (cx + step <= maxCx && !onLine(cx + step, y)) return cx + step
+      }
+      return null
+    }
+    // Its own height first. When the line fills that whole band (a long history packs the points closer), the
+    // nearest height with room is taken, above before below.
+    let spot = null
+    for (let lift = 0; lift <= 96 && !spot; lift += 4) {
+      for (const y of lift ? [cy - lift, cy + lift] : [cy]) {
+        if (y < minCy || y > maxCy) continue
+        const x = freeCx(y)
+        if (x != null) { spot = { x, y }; break }
       }
     }
+    if (spot) { cx = spot.x; cy = spot.y }
   }
   return {
     layout, cx, cy,
@@ -1263,8 +1278,13 @@ const SessionMarathonChart = memo(function SessionMarathonChart({ allPoints, sta
     const handler = (e) => {
       if (chartRef.current && !chartRef.current.contains(e.target)) closeTip()
     }
+    const onKey = (e) => { if (e.key === 'Escape') closeTip() }
     document.addEventListener('click', handler)
-    return () => document.removeEventListener('click', handler)
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('click', handler)
+      document.removeEventListener('keydown', onKey)
+    }
   }, [tip, closeTip])
 
   // Period filter: keep points within cutoff. If result < 2 points, fall back to all.
@@ -2495,6 +2515,24 @@ const SessionMarathonChart = memo(function SessionMarathonChart({ allPoints, sta
   }
   const handleTouchMove = () => { clearTimeout(longPressTimer.current) }
 
+  // Mouse. The tooltip follows the pointer, so on the way to its forum link it used to jump to another point.
+  // A click pins it: it then stays until a second click on its point, a click elsewhere, Esc or its close button.
+  const nearestMarker = e => {
+    const svgRect = e.currentTarget.ownerSVGElement?.getBoundingClientRect?.()
+    const scale = svgRect && svgRect.width ? W / svgRect.width : 1
+    const mx = (e.clientX - (svgRect?.left || 0)) * scale
+    let nearest = null, minD = Infinity
+    markerGroups.forEach(m => { const d = Math.abs(m.x - mx); if (d < minD) { minD = d; nearest = m } })
+    return { nearest, minD, mx }
+  }
+  const tipOfGroup = m => ({ p:m.p, profit:m.profit, x:m.x, y:m.y,
+    groupCount:m.count, sessions:m.sessions, totalMTT:cumMTT[m.end] || null })
+  const pinTip = nextTip => {
+    if (tip?.pinned && tip.p === nextTip.p) { closeTip(); return }
+    announceHoverPopupOpen()
+    openTipState({ ...nextTip, pinned:true })
+  }
+
   return (
     <div className="marathon-chart" ref={chartRef} onClick={tip ? closeTip : undefined}>
       <MarathonChartControls {...{ period, setPeriod:setPeriodPersist, grouping, setGrouping, t }}/>
@@ -2506,7 +2544,7 @@ const SessionMarathonChart = memo(function SessionMarathonChart({ allPoints, sta
           // relatedTarget — close unconditionally. The old "stay open when
           // moving into the card header" guard was the source of tooltips
           // stuck open after the cursor left through the top of the card.
-          closeTip()
+          if (!tip?.pinned) closeTip()
         }}
         onMouseEnter={() => { clearTimeout(tipCloseTimer.current); if (tip) setTipVisible(true) }}
         onTouchStart={handleTouchStart} onTouchMove={handleTouchMove} onTouchEnd={handleTouchEnd}
@@ -2583,12 +2621,16 @@ const SessionMarathonChart = memo(function SessionMarathonChart({ allPoints, sta
         {!touchSheet && markerGroups.length > 0 && (
           <rect x={pL} y={pT} width={Math.max(0, W - pL - pR)} height={Math.max(0, plotBottom - pT)}
             fill="transparent" className="mc-hover-capture" data-testid="mc-hover-capture"
+            onClick={e => {
+              e.stopPropagation()
+              const { nearest } = nearestMarker(e)
+              // The first click keeps what is on screen, even where the nearest point is already the next one.
+              if (tip && !tip.pinned && tipVisible) openTipState({ ...tip, pinned:true })
+              else if (nearest) pinTip(tipOfGroup(nearest))
+            }}
             onMouseMove={e => {
-              const svgRect = e.currentTarget.ownerSVGElement?.getBoundingClientRect?.()
-              const scale = svgRect && svgRect.width ? W / svgRect.width : 1
-              const mx = (e.clientX - (svgRect?.left || 0)) * scale
-              let nearest = null, minD = Infinity
-              markerGroups.forEach(m => { const d = Math.abs(m.x - mx); if (d < minD) { minD = d; nearest = m } })
+              if (tip?.pinned) return
+              const { nearest, minD, mx } = nearestMarker(e)
               if (!nearest) return
               if (tip?.p === nearest.p) {
                 if (!tipVisible) setTipVisible(true) // re-entered during the close fade
@@ -2599,8 +2641,7 @@ const SessionMarathonChart = memo(function SessionMarathonChart({ allPoints, sta
               const switchBuffer = tip ? Math.min(7, Math.abs(tip.x - nearest.x) * .3) : 0
               if (tip && Number.isFinite(tip.x) && minD >= Math.abs(tip.x - mx) - switchBuffer) return
               if (!tip) announceHoverPopupOpen()
-              openTipState({ p:nearest.p, profit:nearest.profit, x:nearest.x, y:nearest.y,
-                groupCount:nearest.count, sessions:nearest.sessions, totalMTT:cumMTT[nearest.end] || null })
+              openTipState(tipOfGroup(nearest))
             }}/>
         )}
         {markerVisuals.map(({ p, start, end, x, y, profit, count, sessions, parts, compacted, mixedTone, isCrowded, hitRadius, nearestDistance, significant, dotHidden }) => {
@@ -2625,13 +2666,15 @@ const SessionMarathonChart = memo(function SessionMarathonChart({ allPoints, sta
             const hoverBoost = isHovered ? .35 : 0
             return base + groupedBoost + hoverBoost
           }
+          const markerTip = {p,profit,x:cx,y:cy,groupCount:count,sessions,totalMTT:cumMTT[end] || null}
           const openTip = () => {
+            if (tip?.pinned) return
             announceHoverPopupOpen()
-            openTipState({p,profit,x:cx,y:cy,groupCount:count,sessions,totalMTT:cumMTT[end] || null})
+            openTipState(markerTip)
           }
           return (
             <g key={`marker-${start}-${end}`} className={isHovered ? 'is-hovered' : ''} onMouseEnter={!touchSheet ? openTip : undefined}
-              onClick={!touchSheet ? e => { e.stopPropagation(); openTip() } : undefined}
+              onClick={!touchSheet ? e => { e.stopPropagation(); pinTip(markerTip) } : undefined}
               data-start={start} data-end={end} data-count={count}>
               {!touchSheet && <circle cx={cx} cy={cy} r={renderClusterParts ? 18 : hitRadius} fill="transparent"
                 className={renderClusterParts ? 'mc-dot-cluster-hit' : undefined}
@@ -2829,7 +2872,8 @@ const SessionMarathonChart = memo(function SessionMarathonChart({ allPoints, sta
           transformOrigin:right?'right bottom':'left bottom',
         }
         return (
-          <div ref={sheetRef} className={`mc-tooltip ${tipVisible ? 'is-visible' : ''}`} style={{...mobileStyle, position: touchSheet ? 'fixed' : 'absolute', pointerEvents: touchSheet ? 'auto' : 'none'}}
+          <div ref={sheetRef} className={`mc-tooltip ${tipVisible ? 'is-visible' : ''}`} style={{...mobileStyle, position: touchSheet ? 'fixed' : 'absolute', pointerEvents: touchSheet || tip.pinned ? 'auto' : 'none'}}
+            data-pinned={tip.pinned ? 'true' : undefined}
             onClick={e => e.stopPropagation()}>
             {/* Pill — всегда в правом верхнем углу тултипа (не для начала периода: это не отчёт) */}
             {!tip.p.synthetic && <div className={`mc-pill ${tip.profit >= 0 ? 'pos' : 'neg'}`} style={{
@@ -2893,8 +2937,10 @@ const SessionMarathonChart = memo(function SessionMarathonChart({ allPoints, sta
             <div style={{fontSize:10,color:'var(--dim)',marginTop:5,display:'flex',justifyContent:'space-between',alignItems:'center',pointerEvents:'auto'}}
               className="mc-tooltip-actions"
               onMouseEnter={!touchSheet ? () => { clearTimeout(tipCloseTimer.current); setTipVisible(true) } : undefined}
-              onMouseLeave={!touchSheet ? closeTip : undefined}>
-              <span style={{cursor:'pointer'}} onClick={closeTip}>{t('close')}</span>
+              onMouseLeave={!touchSheet && !tip.pinned ? closeTip : undefined}>
+              {touchSheet || tip.pinned
+                ? <span style={{cursor:'pointer'}} onClick={closeTip}>{t('close')}</span>
+                : <span>{t('tip_pin_hint')}</span>}
               {safeHttpUrl(tip.p.url) && <a href={safeHttpUrl(tip.p.url)} target="_blank" rel="noopener noreferrer"
                 onClick={e=>e.stopPropagation()}
                 style={{color:'var(--red2)',fontSize:11}}>→ {FORUM_WORD[lang] || 'форум'}</a>}
@@ -2909,6 +2955,11 @@ const SessionMarathonChart = memo(function SessionMarathonChart({ allPoints, sta
 
 // ─── ROOM WIDGET ─────────────────────────────────────────────────────────────
 // ─── ACTIVITY CHART ───────────────────────────────────────────────────────────
+
+// A reply can carry a quote with neither an author nor a body ("[QUOTE]|\n[/QUOTE]"): it is no quote to show.
+function dropEmptyQuotes(t) {
+  return (t||'').replace(/\[QUOTE\]\s*\|?\s*\[\/QUOTE\]/gi, '').trim()
+}
 
 function cleanText(t) {
   return (t||'').replace(/\[QUOTE\][\s\S]*?\[\/QUOTE\]/gi,'').replace(/\[.*?\]/g,'').trim()
@@ -3619,7 +3670,7 @@ function selectFilterOnFocus(event) {
 
 function FilterBar({ sortBy, setSortBy, search, setSearch, showSearch, setShowSearch,
                      romeoOnly, setRomeoOnly, minLikes, setMinLikes,
-                     minRating, setMinRating, count, showSort=true, t, lang }) {
+                     minRating, setMinRating, count, countPending=false, showSort=true, t, lang }) {
   const tr = t || (k => k)
   const ruControls = !lang || lang === 'ru'
   const hasFilters = (ruControls && (romeoOnly || minLikes !== 3 || minRating !== 0)) || search
@@ -3673,7 +3724,7 @@ function FilterBar({ sortBy, setSortBy, search, setSearch, showSearch, setShowSe
           setRomeoOnly(false); setMinLikes(3); setMinRating(0); setSearch(''); setShowSearch(false);
         }}>{tr('filter_reset_short')}</button>
       )}
-      <output className="filter-active-count" aria-live="polite">{plFeedPosts(count, lang || 'ru')}</output>
+      <output className="filter-active-count" aria-live="polite">{countPending ? tr('archive_loading') : plFeedPosts(count, lang || 'ru')}</output>
     </div>
   )
 }
@@ -3833,7 +3884,8 @@ function renderPostText(text, collapseQuotes=false) {
     break
   }
 
-  if (!parts.length) return <span style={{whiteSpace:'pre-wrap'}}>{text}</span>
+  // nothing but quotes without an author or a body: no markup on screen, the post's image speaks for itself
+  if (!parts.length) return null
 
   return parts.map((part, i) => {
     if (part.type === 'quote') {
@@ -4038,7 +4090,7 @@ const PostCard = memo(function PostCard({ p, favorites, ignored, onFav, onIgnore
             )}
           </div>
         </div>
-            <div className="pc-date" title={fmtDateTimeLang(p.timestamp, lang)}>{timeAgo(p.timestamp, lang) || fmtDateTimeLang(p.timestamp, lang)}</div>
+            <div className="pc-date" title={fmtDateTimeLang(p.timestamp, lang, isOtherYear(p.timestamp))}>{timeAgo(p.timestamp, lang) || fmtDateTimeLang(p.timestamp, lang, isOtherYear(p.timestamp))}</div>
         <div className="pc-actions">
           <button type="button" className={`pc-action ${isFav?'on':''}`} onClick={()=>onFav(p.author)}
             title={isFav?_t('pc_fav_remove'):_t('pc_fav_add')}
@@ -4133,7 +4185,8 @@ function TempoValue({ target, title, animate = true, suffix = '' }) {
 }
 
 // ─── PAGINATOR ────────────────────────────────────────────────────────────────
-function Paginator({ page, totalPages, onPage, perPage, onPerPage, total, lang }) {
+// `partial`: only the newest posts have arrived so far, so the total and the last page are not known yet.
+function Paginator({ page, totalPages, onPage, perPage, onPerPage, total, partial=false, lang }) {
   const isMob = useIsMobile()
   const tr = createTranslator(lang || DEFAULT_LANG)
   const pages = []
@@ -4145,6 +4198,7 @@ function Paginator({ page, totalPages, onPage, perPage, onPerPage, total, lang }
       pages.push('…')
     }
   }
+  if (partial) pages.push('…')
   return (
     <nav className="pagination" aria-label={`${tr('tab_feed')}: ${tr('page_number')}`}>
       <button type="button" className="page-btn" disabled={page===1} onClick={()=>onPage(page-1)}
@@ -4156,7 +4210,7 @@ function Paginator({ page, totalPages, onPage, perPage, onPerPage, total, lang }
       )}
       <button type="button" className="page-btn" disabled={page===totalPages} onClick={()=>onPage(page+1)}
         aria-label={tr('page_next')}>›</button>
-      {!isMob && <span className="page-info">{fmtInt((page-1)*perPage+1)}–{fmtInt(Math.min(page*perPage,total))} {lang==='ru'?'из':'/'} {fmtInt(total)}</span>}
+      {!isMob && <span className="page-info">{fmtInt((page-1)*perPage+1)}–{fmtInt(Math.min(page*perPage,total))} {lang==='ru'?'из':'/'} {partial ? '…' : fmtInt(total)}</span>}
       <select className="perpage-select" aria-label={tr('per_page_label')} value={perPage}
         onChange={e=>{onPerPage(+e.target.value);onPage(1)}}>
         {[10,20,50,100].map(n=><option key={n} value={n}>{n} {lang==='ru'?'на стр.':lang==='es'?'/ pág.':'/ page'}</option>)}
@@ -4341,17 +4395,17 @@ export const SidebarTopList = memo(function SidebarTopList({ posts, setLightbox,
           }}>
             <div style={{fontWeight:700,color:'var(--white)',fontSize:13,marginBottom:4}}>{p.author}</div>
             <div style={{fontSize:11,color:'var(--dim)',marginBottom:8,fontFamily:"'Roboto Mono',monospace"}}>
-              <span style={{color:'var(--green)'}}>+{p.likes} 👍</span> · {fmtDateTimeLang(p.timestamp, lang)}
+              <span style={{color:'var(--green)'}}>+{p.likes} 👍</span> · {fmtDateTimeLang(p.timestamp, lang, isOtherYear(p.timestamp))}
             </div>
             <div style={{fontSize:12,color:'var(--text)',lineHeight:1.6,overflowY:'auto',flex:1,paddingRight:4}}>
-              {!((p.text||'').includes('[QUOTE]')) && p.images?.[0] && (
+              {!dropEmptyQuotes(p.text).includes('[QUOTE]') && p.images?.[0] && (
                 <img src={p.images[0]} alt="" loading="lazy" decoding="async"
                   style={{maxWidth:'100%',maxHeight:260,width:'auto',height:'auto',objectFit:'contain',borderRadius:4,marginBottom:10,display:'block',cursor:'zoom-in'}}
                   onClick={e=>{e.stopPropagation();closePopup();setLightbox(p.images[0])}}
                   onError={e=>e.target.style.display='none'}/>
               )}
               {renderPostText(p.text, true)}
-              {!stripQuotes(p.text) && p.text?.includes('[QUOTE]') && (
+              {!stripQuotes(p.text) && dropEmptyQuotes(p.text).includes('[QUOTE]') && (
                 <div style={{fontSize:11,color:'var(--dim)',fontStyle:'italic',marginTop:6}}>
                   ↩ {p.text.match(/\[QUOTE\]([^|\n]*)/)?.[1]?.trim() ? `${t('quote_answer_to')} ${p.text.match(/\[QUOTE\]([^|\n]*)/)[1].trim()}` : t('quote_generic')} — {t('quote_full_on_forum')} ↗
                 </div>
@@ -4369,7 +4423,7 @@ export const SidebarTopList = memo(function SidebarTopList({ posts, setLightbox,
 
       {posts.map((p, i) => {
         const clean = stripQuotes(p.text)
-        const hasQuote = (p.text||'').includes('[QUOTE]')
+        const hasQuote = dropEmptyQuotes(p.text).includes('[QUOTE]')
         const isQuoteOnly = !clean && hasQuote
         const quoteAuthor = hasQuote ? (p.text.match(/\[QUOTE\]([^|\n]*)/)?.[1]?.trim() || '') : ''
         const quoteBody = hasQuote ? extractQuoteBody(p.text) : ''
@@ -4840,6 +4894,21 @@ export default function App() {
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
   }, [lightbox])
+  // The page behind the lightbox must not scroll. The lock sits on <html>: on <body> it would not reach the
+  // viewport, because <html> has an overflow of its own (app.css). A classic scrollbar keeps its room.
+  const lightboxOpen = !!lightbox
+  useEffect(() => {
+    if (!lightboxOpen) return
+    const root = document.documentElement
+    const { overflow, paddingRight } = root.style
+    const scrollbar = window.innerWidth - root.clientWidth
+    root.style.overflow = 'hidden'
+    if (root.clientWidth > 0 && scrollbar > 0) root.style.paddingRight = `${scrollbar}px`
+    return () => {
+      root.style.overflow = overflow
+      root.style.paddingRight = paddingRight
+    }
+  }, [lightboxOpen])
   // Lightbox is a modal dialog: focus moves to its close button, Tab stays inside
   // (the button is its only control), and focus returns to the opener on close.
   useEffect(() => {
@@ -5719,7 +5788,7 @@ export default function App() {
                 romeoOnly={romeoOnly} setRomeoOnly={setRomeoOnly}
                 minLikes={minLikes} setMinLikes={setMinLikes}
                 minRating={minRating} setMinRating={setMinRating}
-                count={feedPosts.length} showSort={true} t={t} lang={lang}
+                count={feedPosts.length} countPending={isPartial} showSort={true} t={t} lang={lang}
               />
               {newInFeed.count > 0 && activeTab === 'feed' && (
                 <button className="new-posts-bubble" onClick={goToNewPosts}>
@@ -5730,7 +5799,7 @@ export default function App() {
                 ? <div className="empty-state">{isPartial ? t('loading') : t('empty_no_posts_filters')}</div>
                 : <>
                   <Paginator page={safePage} totalPages={totalPages} onPage={goPage}
-                    perPage={perPage} onPerPage={setPerPage} total={feedPosts.length} lang={lang} />
+                    perPage={perPage} onPerPage={setPerPage} total={feedPosts.length} partial={isPartial} lang={lang} />
                   {pagedPosts.map((p,i)=>(
                     <div key={p.id||p.url} id={`post-${p.id}`} className="jump-target"
                       onMouseEnter={()=>{ if(i===pagedPosts.length-1) saveReadPos('feed',p.id) }}>
@@ -5740,8 +5809,9 @@ export default function App() {
                     </div>
                   ))}
                   <Paginator page={safePage} totalPages={totalPages} onPage={goPage}
-                    perPage={perPage} onPerPage={setPerPage} total={feedPosts.length} lang={lang} />
-                  {lang==='ru' && <ActivityChart posts={posts}
+                    perPage={perPage} onPerPage={setPerPage} total={feedPosts.length} partial={isPartial} lang={lang} />
+                  {/* the older days are not here yet: the chart would show them as days without posts */}
+                  {lang==='ru' && !isPartial && <ActivityChart posts={posts}
                     favorites={favorites} ignored={ignored} onFav={toggleFav}
                     onIgnore={addIgnore} onUnignore={removeIgnore} setLightbox={setLightbox}
                     minLikes={minLikes}

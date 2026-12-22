@@ -245,6 +245,12 @@ export function spansMultipleYears(timestamps) {
   return Boolean(minParts && maxParts && minParts.year !== maxParts.year)
 }
 
+// True for a timestamp outside the current Warsaw year: such a date needs its year
+// ("10 March" of last year reads as recent, or as a day still to come).
+export function isOtherYear(timestamp, nowSec = Date.now() / 1000) {
+  return spansMultipleYears([timestamp, nowSec])
+}
+
 // Report header only ("Day 187:" / "День #5"), quotes ignored - one definition
 // shared with the scraper, see scripts/lib/romeo-identity.mjs.
 export function extractDay(text) {
