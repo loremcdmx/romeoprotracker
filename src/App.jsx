@@ -9,6 +9,7 @@ import {
 import { createTranslator, DEFAULT_LANG, FORUM_WORD, LANG_DICT, fmtDateShortLang } from './i18n.js'
 import { computeFixedPopupLayout, computePointTooltipLayout, computeSvgTooltipLayout, computeTouchSheetLayout, findHoverListIndexAtPoint, getZoomedViewportMetrics, watchPopupContentLoad } from './floating.js'
 import { useIsMobile } from './hooks/useIsMobile.js'
+import { useFinePointer } from './hooks/useMediaQuery.js'
 import { useExclusiveHoverPopup } from './hooks/useExclusiveHoverPopup.js'
 import { usePersistentState } from './hooks/usePersistentState.js'
 import { usePostsData } from './hooks/usePostsData.js'
@@ -1154,6 +1155,10 @@ const SessionMarathonChart = memo(function SessionMarathonChart({ allPoints, sta
   const longPressTimer = useRef(null)
   const longPressOpened = useRef(false)
   const isMobile = useIsMobile()
+  // The width decides the chart's layout, the pointer decides how its tooltip works: long-press and a
+  // sheet for touch, hover and an anchored tooltip for a mouse, also in a window as narrow as a phone.
+  const finePointer = useFinePointer()
+  const touchSheet = isMobile && !finePointer
   const cancelTipRaf = useCallback(() => {
     if (tipRafRef.current == null) return
     if (typeof window !== 'undefined' && window.cancelAnimationFrame) window.cancelAnimationFrame(tipRafRef.current)
@@ -1186,7 +1191,7 @@ const SessionMarathonChart = memo(function SessionMarathonChart({ allPoints, sta
   const sheetRef = useRef(null)
   const [sheetPos, setSheetPos] = useState(null)
   useLayoutEffect(() => {
-    if (!isMobile || !tip || !sheetRef.current) { setSheetPos(null); return undefined }
+    if (!touchSheet || !tip || !sheetRef.current) { setSheetPos(null); return undefined }
     const place = () => {
       const el = sheetRef.current
       if (!el) return
@@ -1213,14 +1218,14 @@ const SessionMarathonChart = memo(function SessionMarathonChart({ allPoints, sta
     place()
     window.addEventListener('resize', place)
     return () => window.removeEventListener('resize', place)
-  }, [isMobile, tip])
+  }, [touchSheet, tip])
 
   // Desktop hover tooltip: placed in real pixels beside its point. The inline style used to mix viewBox units
   // with CSS pixels (bottom:(H - y + 24)px, measured from the card's bottom edge), so on a wide screen the
   // tooltip landed 100-180 px below the dot it explains and covered it.
   const [tipPos, setTipPos] = useState(null)
   useLayoutEffect(() => {
-    if (isMobile || !tip || !sheetRef.current || !chartRef.current) { setTipPos(null); return undefined }
+    if (touchSheet || !tip || !sheetRef.current || !chartRef.current) { setTipPos(null); return undefined }
     const place = () => {
       const card = chartRef.current
       const el = sheetRef.current
@@ -1244,7 +1249,7 @@ const SessionMarathonChart = memo(function SessionMarathonChart({ allPoints, sta
     place()
     window.addEventListener('resize', place)
     return () => window.removeEventListener('resize', place)
-  }, [isMobile, tip])
+  }, [touchSheet, tip])
 
   useEffect(() => () => {
     clearTimeout(tipCloseTimer.current)
@@ -1307,7 +1312,7 @@ const SessionMarathonChart = memo(function SessionMarathonChart({ allPoints, sta
     cancelTipRaf()
     setTipVisible(false)
     setTip(null)
-  }, [period, isMobile, points, cancelTipRaf])
+  }, [period, isMobile, touchSheet, points, cancelTipRaf])
 
   // Memoize the entire chart geometry + peak callout solver (~470 candidates) so
   // hovering across points only updates tooltip state instead of re-solving layout.
@@ -2462,7 +2467,7 @@ const SessionMarathonChart = memo(function SessionMarathonChart({ allPoints, sta
     sessionProfits, lineStops, markerGroups, latestMarkerX, markerVisuals,
   } = chartGeom
 
-  // ── Mobile: long-press (300ms) to show tooltip ──
+  // ── Touch: long-press (300ms) to show tooltip ──
   const handleTouchStart = e => {
     clearTimeout(longPressTimer.current)
     longPressOpened.current = false
@@ -2572,10 +2577,10 @@ const SessionMarathonChart = memo(function SessionMarathonChart({ allPoints, sta
           )
         })}
         <path d={linePath} fill="none" className="mc-line-highlight" strokeWidth={isMobile ? .9 : .7}/>
-        {/* Desktop: the whole plot is hoverable — the tooltip follows the nearest
+        {/* Mouse: the whole plot is hoverable — the tooltip follows the nearest
             session group, so the sparse visible markers no longer limit where
             you can point (reader/channel feedback). */}
-        {!isMobile && markerGroups.length > 0 && (
+        {!touchSheet && markerGroups.length > 0 && (
           <rect x={pL} y={pT} width={Math.max(0, W - pL - pR)} height={Math.max(0, plotBottom - pT)}
             fill="transparent" className="mc-hover-capture" data-testid="mc-hover-capture"
             onMouseMove={e => {
@@ -2625,10 +2630,10 @@ const SessionMarathonChart = memo(function SessionMarathonChart({ allPoints, sta
             openTipState({p,profit,x:cx,y:cy,groupCount:count,sessions,totalMTT:cumMTT[end] || null})
           }
           return (
-            <g key={`marker-${start}-${end}`} className={isHovered ? 'is-hovered' : ''} onMouseEnter={!isMobile ? openTip : undefined}
-              onClick={!isMobile ? e => { e.stopPropagation(); openTip() } : undefined}
+            <g key={`marker-${start}-${end}`} className={isHovered ? 'is-hovered' : ''} onMouseEnter={!touchSheet ? openTip : undefined}
+              onClick={!touchSheet ? e => { e.stopPropagation(); openTip() } : undefined}
               data-start={start} data-end={end} data-count={count}>
-              {!isMobile && <circle cx={cx} cy={cy} r={renderClusterParts ? 18 : hitRadius} fill="transparent"
+              {!touchSheet && <circle cx={cx} cy={cy} r={renderClusterParts ? 18 : hitRadius} fill="transparent"
                 className={renderClusterParts ? 'mc-dot-cluster-hit' : undefined}
                 />}
               {renderClusterParts ? (
@@ -2797,7 +2802,7 @@ const SessionMarathonChart = memo(function SessionMarathonChart({ allPoints, sta
         const tipMTTSince = tipGrouped
           ? (tip.sessions || []).reduce((sum, s) => sum + (s.tournaments || 0), 0)
           : (tip.p.tournaments || 0)
-        const mobileStyle = isMobile ? {
+        const mobileStyle = touchSheet ? {
           position:'fixed',
           // before the first measurement: the legacy above-the-finger anchor
           ...(sheetPos
@@ -2824,7 +2829,7 @@ const SessionMarathonChart = memo(function SessionMarathonChart({ allPoints, sta
           transformOrigin:right?'right bottom':'left bottom',
         }
         return (
-          <div ref={sheetRef} className={`mc-tooltip ${tipVisible ? 'is-visible' : ''}`} style={{...mobileStyle, position: isMobile ? 'fixed' : 'absolute', pointerEvents: isMobile ? 'auto' : 'none'}}
+          <div ref={sheetRef} className={`mc-tooltip ${tipVisible ? 'is-visible' : ''}`} style={{...mobileStyle, position: touchSheet ? 'fixed' : 'absolute', pointerEvents: touchSheet ? 'auto' : 'none'}}
             onClick={e => e.stopPropagation()}>
             {/* Pill — всегда в правом верхнем углу тултипа (не для начала периода: это не отчёт) */}
             {!tip.p.synthetic && <div className={`mc-pill ${tip.profit >= 0 ? 'pos' : 'neg'}`} style={{
@@ -2887,8 +2892,8 @@ const SessionMarathonChart = memo(function SessionMarathonChart({ allPoints, sta
                 130 ms later, so the forum link could never be clicked; the tooltip now stays while the pointer is here. */}
             <div style={{fontSize:10,color:'var(--dim)',marginTop:5,display:'flex',justifyContent:'space-between',alignItems:'center',pointerEvents:'auto'}}
               className="mc-tooltip-actions"
-              onMouseEnter={!isMobile ? () => { clearTimeout(tipCloseTimer.current); setTipVisible(true) } : undefined}
-              onMouseLeave={!isMobile ? closeTip : undefined}>
+              onMouseEnter={!touchSheet ? () => { clearTimeout(tipCloseTimer.current); setTipVisible(true) } : undefined}
+              onMouseLeave={!touchSheet ? closeTip : undefined}>
               <span style={{cursor:'pointer'}} onClick={closeTip}>{t('close')}</span>
               {safeHttpUrl(tip.p.url) && <a href={safeHttpUrl(tip.p.url)} target="_blank" rel="noopener noreferrer"
                 onClick={e=>e.stopPropagation()}
