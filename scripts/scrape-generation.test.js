@@ -7,7 +7,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { buildCompactPosts, buildRecentFromCompact, hashCompactPrefix } from './lib/compact-posts.mjs'
+import { buildCompactPosts, buildRecentFromCompact, buildVolatileOverlay, hashCompactPrefix } from './lib/compact-posts.mjs'
 import { baseMeta, pageHtml, runScrape, storedPost } from './test-support/scrape-sandbox.mjs'
 
 vi.setConfig({ testTimeout: 60_000 })
@@ -69,6 +69,35 @@ describe('generation stamp in the compact builders', () => {
     expect(Object.keys(buildRecentFromCompact(compact))).toEqual([
       'version', 'totalPosts', 'totalAuthors', 'tailStartId', 'prefixHash', 'avatars', 'authors', 'regData', 'posts', 'topPosts',
     ])
+  })
+})
+
+describe('posts.vol.json: likes, ratings and avatars of the posts before the recent tail', () => {
+  it('holds likes by position and [rating, avatar] by author, for the old posts only', () => {
+    const posts = samplePosts(6)
+    posts[1].rating = 77
+    posts[2].avatar = null
+    const overlay = buildVolatileOverlay(buildCompactPosts(posts), { tailCount: 2 })
+    expect(overlay.l).toEqual([0, 1, 2, 3])
+    expect(overlay.u).toEqual({
+      Romeopro: [10, '/img/av-0.png'], User1: [77, '/img/av-1.png'], User2: [10, null], User3: [10, '/img/av-3.png'],
+    })
+  })
+
+  it('is empty while the thread is not longer than the tail, and for no data', () => {
+    expect(buildVolatileOverlay(buildCompactPosts(samplePosts(5)))).toEqual({ l: [], u: {} })
+    expect(buildVolatileOverlay(null)).toEqual({ l: [], u: {} })
+  })
+
+  it('a scraper run writes it from the same archive', () => {
+    const stored = samplePosts(253).map((p) => storedPost({ id: Number(p.id), author: p.author, text: p.text, likes: p.likes }))
+    const added = { id: 5000, author: 'B', html: 'fresh post', ts: 1_800_000_000, likes: 0 }
+    const r = run({ posts: stored, meta: baseMeta({ totalPosts: 253 }), pages: thread(...stored.slice(-3).map(asForum), added) })
+    expect(r.status).toBe(0)
+    const overlay = JSON.parse(bytes(r, 'posts.vol.json'))
+    expect(overlay.l).toHaveLength(r.compact.posts.length - r.recent.posts.length)
+    expect(overlay.l.length).toBeGreaterThan(0)
+    expect(overlay).toEqual(JSON.parse(JSON.stringify(buildVolatileOverlay(r.compact))))
   })
 })
 

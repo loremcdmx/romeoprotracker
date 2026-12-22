@@ -1019,11 +1019,50 @@ function deliverLateSources(background) {
     })
 }
 
+// The cached archive with the likes, author rating and avatar of the posts
+// before the tail taken from posts.vol.json. A new object: the cached one is
+// never changed. Whether the overlay really belongs to the delta is decided by
+// mergeRecentIntoCompact's prefix hash over the result, nothing is trusted here.
+function applyVolatileOverlay(compact, overlay) {
+  const likes = overlay?.l
+  const users = overlay?.u
+  if (!Array.isArray(likes) || !users || likes.length > compact.posts.length) return null
+  const avatars = Array.isArray(compact.avatars) ? [...compact.avatars] : []
+  const avatarIndex = new Map(avatars.map((url, i) => [url, i]))
+  const posts = compact.posts.slice()
+  for (let i = 0; i < likes.length; i++) {
+    const post = posts[i]
+    if (!post) return null
+    const name = typeof post.a === 'number' && compact.authors ? compact.authors[post.a] : post.a
+    const user = Object.prototype.hasOwnProperty.call(users, name ?? '') ? users[name ?? ''] : null
+    const rating = Array.isArray(user) ? user[0] : (post.r ?? 0)
+    const url = Array.isArray(user) ? user[1] : null
+    const avatarMoved = Boolean(url) && avatars[post.v] !== url
+    if ((post.l || 0) === likes[i] && (post.r ?? 0) === rating && !avatarMoved) continue
+    const next = { ...post, r: rating }
+    if (likes[i]) next.l = likes[i]
+    else delete next.l
+    if (avatarMoved) {
+      if (!avatarIndex.has(url)) avatarIndex.set(url, avatars.push(url) - 1)
+      next.v = avatarIndex.get(url)
+    }
+    posts[i] = next
+  }
+  return { ...compact, avatars, posts }
+}
+
 async function tryDeltaDownload(base, baseCompact, knownMeta) {
   if (!baseCompact || !knownMeta?.recentCount) return null
   try {
     const recent = await fetchJson(`${base}/posts.recent.json`, JSON_FETCH_TIMEOUT_MS)
-    const merged = mergeRecentIntoCompact(baseCompact, recent, knownMeta)
+    let merged = mergeRecentIntoCompact(baseCompact, recent, knownMeta)
+    // Only when the prefix hash is the one thing in the way: any other refusal
+    // (another run's counts or stamp, a tail id the cache lacks) stays as it was.
+    if (!merged && recent?.prefixHash != null && mergeRecentIntoCompact(baseCompact, { ...recent, prefixHash: null }, knownMeta)) {
+      const overlay = await fetchJson(`${base}/posts.vol.json`, JSON_FETCH_TIMEOUT_MS)
+      const refreshed = applyVolatileOverlay(baseCompact, overlay)
+      if (refreshed) merged = mergeRecentIntoCompact(refreshed, recent, knownMeta)
+    }
     if (!merged) return null
     return { compact: merged, posts: null, meta: knownMeta, source: base }
   } catch {

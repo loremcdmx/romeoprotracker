@@ -3,7 +3,7 @@
 import { copyFile, mkdir, readFile, rm, writeFile } from 'fs/promises'
 import { dirname, resolve } from 'path'
 import { fileURLToPath } from 'url'
-import { buildRecentFromCompact } from './lib/compact-posts.mjs'
+import { buildRecentFromCompact, buildVolatileOverlay } from './lib/compact-posts.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const root = resolve(here, '..')
@@ -37,6 +37,9 @@ if (compact.postsChangedAt && compact.postsChangedAt !== meta.postsChangedAt) {
 }
 await writeFile(resolve(targetDir, 'posts.recent.json'), JSON.stringify(recent))
 
+// Derived from the same archive as the slice, never copied from data/.
+await writeFile(resolve(targetDir, 'posts.vol.json'), JSON.stringify(buildVolatileOverlay(compact)))
+
 if (meta.recentCount !== recent.posts.length) {
   meta.recentCount = recent.posts.length
   await writeFile(resolve(targetDir, 'meta.json'), JSON.stringify(meta, null, 2))
@@ -44,4 +47,4 @@ if (meta.recentCount !== recent.posts.length) {
   await writeFile(resolve(targetDir, 'meta.json'), metaRaw)
 }
 
-console.log(`Synced 3 data file(s) to public/data (recent=${recent.posts.length}, prefixHash=${recent.prefixHash}, generation=${recent.postsChangedAt || 'not stamped'})`)
+console.log(`Synced 4 data file(s) to public/data (recent=${recent.posts.length}, prefixHash=${recent.prefixHash}, generation=${recent.postsChangedAt || 'not stamped'})`)

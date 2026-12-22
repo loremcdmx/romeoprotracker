@@ -204,3 +204,22 @@ export function buildRecentFromCompact(compactData, { tailCount = RECENT_TAIL_CO
     topPosts,
   }
 }
+
+// data/posts.vol.json: what the twice-daily full scan rewrites on thousands of
+// old posts and so fails the prefix hash of every cached archive. `l` is the
+// likes of every post before the recent tail, by position; `u` maps an author to
+// [rating, avatar URL], which the forum keeps per author (the avatar is not in
+// the hash, the full download used to be what refreshed it). No header of its
+// own on purpose: src/storage.js accepts the result only if it then matches
+// recent.prefixHash, so a stale or foreign file is refused there.
+export function buildVolatileOverlay(compactData, { tailCount = RECENT_TAIL_COUNT } = {}) {
+  const allPosts = Array.isArray(compactData?.posts) ? compactData.posts : []
+  const prefix = allPosts.slice(0, Math.max(0, allPosts.length - tailCount))
+  const authors = new Map()
+  for (const p of prefix) {
+    const name = typeof p.a === 'number' && compactData.authors ? compactData.authors[p.a] : p.a
+    const avatar = p.v != null ? compactData.avatars?.[p.v] : null
+    authors.set(name ?? '', [p.r ?? 0, avatar ?? null])
+  }
+  return { l: prefix.map((p) => p.l || 0), u: Object.fromEntries(authors) }
+}

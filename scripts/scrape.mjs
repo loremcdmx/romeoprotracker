@@ -32,7 +32,7 @@ import { isPersistentApiError, isPostSpecificApiError, persistentApiWarning, val
 import { planPrune, pruneLimit } from './lib/prune.mjs'
 import { needsTranslation, translatePost } from './lib/translation.mjs'
 import { parseScrapeOptions } from './lib/scrape-options.mjs'
-import { buildCompactPosts, buildRecentFromCompact } from './lib/compact-posts.mjs'
+import { buildCompactPosts, buildRecentFromCompact, buildVolatileOverlay } from './lib/compact-posts.mjs'
 
 const FORUM_URL = 'https://forum.gipsyteam.ru/index.php?viewtopic=181676'
 const ROMEO_RE  = ROMEO_AUTHOR_RE   // exact account match, shared with the client
@@ -600,6 +600,7 @@ async function writeCompactPosts(merged, postsChangedAt = null) {
   await Promise.all([
     writeFile('data/posts.min.json', JSON.stringify(compactData)),
     writeFile('data/posts.recent.json', JSON.stringify(recentData)),
+    writeFile('data/posts.vol.json', JSON.stringify(buildVolatileOverlay(compactData))),
   ])
   return recentData.posts.length
 }
@@ -655,7 +656,7 @@ async function main() {
       posts,
       meta,
       writeCompact: true,
-      gitFiles: ['data/posts.json', 'data/meta.json', 'data/posts.min.json', 'data/posts.recent.json'],
+      gitFiles: ['data/posts.json', 'data/meta.json', 'data/posts.min.json', 'data/posts.recent.json', 'data/posts.vol.json'],
       commitMessage: `scraper: translate ${done} Romeo posts to en/es`,
     })
     return
@@ -753,7 +754,7 @@ async function main() {
       posts,
       meta,
       writeCompact: true,
-      gitFiles: ['data/posts.json', 'data/meta.json', 'data/posts.min.json', 'data/posts.recent.json'],
+      gitFiles: ['data/posts.json', 'data/meta.json', 'data/posts.min.json', 'data/posts.recent.json', 'data/posts.vol.json'],
       commitMessage: msg,
     })
     return
@@ -1088,7 +1089,7 @@ async function main() {
     posts: merged,
     meta,
     writeCompact: true,
-    gitFiles: ['data/posts.json', 'data/meta.json', 'data/posts.min.json', 'data/posts.recent.json'],
+    gitFiles: ['data/posts.json', 'data/meta.json', 'data/posts.min.json', 'data/posts.recent.json', 'data/posts.vol.json'],
     commitMessage: msg,
   })
 }
