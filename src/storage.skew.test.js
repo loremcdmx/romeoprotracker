@@ -361,6 +361,21 @@ describe.each([
     expect(converged.meta.totalPosts).toBe(4)
   })
 
+  // The 30 minutes used to run from the moment the record was written, so a tab hidden or closed right after a
+  // skewed poll came back past the limit and never tried at all.
+  it('a record left alone for longer than the give-up time is still repaired when the reader returns', async () => {
+    const files = { same: NEW_FILES, raw: NEW_FILES }
+    const { fetchSpy, log } = routedFetch(() => files)
+    vi.stubGlobal('fetch', fetchSpy)
+    const { fetchPublicData } = await loadStorage()
+    localStorage.setItem(CACHE_KEY, JSON.stringify({
+      ts: Date.now() - 45 * MIN, compact: OLD_MIN, meta: NEW, source: 'cached', skewedAt: Date.now() - 45 * MIN,
+    }))
+    const payload = await poll(fetchPublicData)
+    expect(ids(payload)).toEqual(['1', '2', '3', '4', '5', '6'])
+    expect(log.filter(isHeavy)).toHaveLength(0)
+  })
+
   it('a cache record that was not written from a skewed download is never "repaired" (legacy records, fixtures)', async () => {
     const { fetchPublicData } = await loadStorage()
     // Count differs from meta.totalPosts, but nothing marks it as skewed.

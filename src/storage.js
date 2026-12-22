@@ -1091,6 +1091,9 @@ async function downloadFrom(bases, { baseCompact = null, knownMetas = null } = {
 // Records whose one full-archive retry was already spent in this tab, by
 // their `skewedAt` stamp.
 const skewFullRetried = new Set()
+// When this tab first tried to repair a record (by `skewedAt`): the give-up
+// time counts from here, so a hidden or closed tab does not use it up.
+const skewFirstTry = new Map()
 
 // A cache record written from a new meta.json and an older posts file looks
 // current to every later probe, because the source's meta now equals the
@@ -1124,7 +1127,9 @@ async function healSkewedCache(cached, probe, knownMetas) {
   const since = cached?.skewedAt
   if (!Number.isFinite(since)) return null
   const age = Date.now() - since
-  if (age < 0 || age > SKEW_GIVE_UP_MS) return null
+  if (age < 0) return null
+  if (!skewFirstTry.has(since)) skewFirstTry.set(since, Date.now())
+  if (Date.now() - skewFirstTry.get(since) > SKEW_GIVE_UP_MS) return null
   const rawBase = getRawBase()
   let bases = probe.bases
     .filter((base, i) => probe.metas[i] && !hasPayloadAdvanced({ meta: cached.meta }, { meta: probe.metas[i] }))
