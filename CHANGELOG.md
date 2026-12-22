@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Marathon chart: the tooltip works with a mouse in a narrow window. At 720 px and below the chart switched to touch interaction by width alone, so in a half-screen desktop window or at 200 % zoom the "Sessions" view had no tooltip by hover, click or hold (the "Months" view did). The layout still follows the width; hover or long-press now follows the pointer. Phones keep the long-press sheet.
+- Returning visits: likes and ratings of old posts no longer cost the full archive. A new data file, `posts.vol.json` (about 25 KB on the wire), holds the likes, ratings and avatars of the posts before the latest 250. It is asked for only when those are the sole difference between the reader's archive and the new one, and is used only if the result matches the archive's `prefixHash`; otherwise the full archive is downloaded as before. First visits and ordinary small updates send the same requests as before. Files without the overlay (written before this release) keep today's behaviour.
+- Feed search: each keystroke scans the archive with one case-insensitive expression instead of lower-casing every post. Matches are the same.
+- Theme switch: the marathon chart no longer re-solves its label layout when the theme changes; only the colours change.
+- Tests: the marathon review tests wait for the load to settle before they hover (they failed at random on a busy machine).
+
 ## 1.14.35 — 2026-12-11
 
 - Development and automation security updates. The Vite development server and the scraper’s HTTP dependency use patched versions. CI and scheduled scrapes now require Node.js 22.24.0 or later on the 22.x line.
