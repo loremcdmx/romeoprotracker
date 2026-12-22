@@ -153,8 +153,8 @@ const CLOCK_SKEW_TOLERANCE_MS = 5000
 // (postsMismatchMeta). A record built from a pair that does not match is
 // repaired by the following polls (healSkewedCache): the full archive is
 // asked again at most once and only after that cache window; the repair stops
-// after the give-up time (the next structural change replaces the record
-// anyway).
+// when the tab has tried for the give-up time (the next structural change
+// replaces the record anyway).
 const SKEW_FULL_RETRY_MS = 330 * 1000
 const SKEW_GIVE_UP_MS = 30 * 60 * 1000
 
@@ -1101,8 +1101,8 @@ const skewFirstTry = new Map()
 // meta:
 //  - the small posts.recent.json delta, on every poll. It carries its own
 //    totalPosts, so a copy that is still stale is refused by the merge;
-//  - the full archive once, and only after the CDN cache window, when no
-//    delta could be applied. An archive that still lags is not taken.
+//  - the full archive once, and only after the CDN cache window and within
+//    the give-up time of the mismatch, when no delta could be applied. An archive that still lags is not taken.
 // Only records marked by setCache are touched: an unmarked record (written by
 // an older version, or from a consistent pair) is never "repaired".
 //
@@ -1150,7 +1150,9 @@ async function healSkewedCache(cached, probe, knownMetas) {
     const delta = await tryDeltaDownload(base, cached.compact, knownMetas.get(base))
     if (delta && (exact ? ofItsMeta(delta) : appendsToCached(cached.compact, delta.compact))) return delta
   }
-  if (age < SKEW_FULL_RETRY_MS || skewFullRetried.has(since)) return null
+  // An old record gets the small repair only: were the origins still out of step, every page load would
+  // otherwise download the whole archive again.
+  if (age < SKEW_FULL_RETRY_MS || age > SKEW_GIVE_UP_MS || skewFullRetried.has(since)) return null
   skewFullRetried.add(since)
   for (const base of bases) {
     const full = await fetchFromBase(base, null, null, null, knownMetas.get(base)).catch(() => null)

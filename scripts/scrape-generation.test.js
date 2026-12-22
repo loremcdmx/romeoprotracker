@@ -176,6 +176,15 @@ describe('generation stamp written by the scraper', () => {
     expect(corrected.compact.posts[0].bb).toBe(10500)
     expect(corrected.meta.postsChangedAt).not.toBe(AGED)
     expect(corrected.compact.postsChangedAt).toBe(corrected.meta.postsChangedAt)
+
+    // the same balances, split between the rooms in another way
+    const split = { ...rooms(9000), ps: 1000 }
+    const moved = run({
+      posts: first.posts, meta: aged, apiKey: 'k', args,
+      anthropic: { vision: [{ text: JSON.stringify({ brBefore: 10000, brAfter: 11000, roomsBefore: split, roomsAfter: rooms(11000) }) }] },
+    })
+    expect(moved.compact.posts[0]).toMatchObject({ bb: 10000, sr: 1000, rm: { before: { gg: 9000, ps: 1000 } } })
+    expect(moved.meta.postsChangedAt).not.toBe(AGED)
   })
 
   it('translate mode stamps the files it writes too', () => {
