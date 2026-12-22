@@ -145,6 +145,16 @@ describe('feed pagination', () => {
     await waitFor(() => expect(cardAuthors()).toEqual(authors))
   })
 
+  it('a very long pasted text is searched too, it does not take the page down', async () => {
+    const wall = 'Стена текста '.repeat(3200).trim() // 41,599 characters, over the engine's limit for one regex
+    await renderApp(makePosts(3).map((p, i) => ({ ...p, text: i === 1 ? `до ${wall} после` : 'nothing' })))
+    openSearchAndType(wall.toUpperCase())
+    await waitFor(() => expect(cardAuthors()).toEqual(['User1']))
+    openSearchAndType(`${wall}!`)
+    await waitFor(() => expect(cardAuthors()).toEqual([]))
+    expect(document.querySelector('.filter-active-count')).toBeTruthy()
+  })
+
   it('a search with fewer pages than the current page lands on page 1, not on its last page', async () => {
     // 25 of the 400 posts contain "needle": 2 pages, while the reader is on page 5
     const posts = makePosts(400).map((p, i) => (i % 16 === 0 ? { ...p, text: `needle ${p.text}` } : p))

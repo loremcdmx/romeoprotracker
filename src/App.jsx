@@ -5072,7 +5072,13 @@ export default function App() {
   const searchNeedle = useMemo(() => deferredSearch.trim().toLowerCase(), [deferredSearch])
   // A case-insensitive regex matches without building a lower-cased copy of
   // every post on every keystroke (about 3 MB of garbage and 10x the time).
-  const searchRe = useMemo(() => new RegExp(searchNeedle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i'), [searchNeedle])
+  // Chromium throws "Regular expression too large" from 32,767 characters on,
+  // so a pasted wall of text is searched the plain way.
+  const matchesSearch = useMemo(() => {
+    if (searchNeedle.length > 1000) return (text) => text.toLowerCase().includes(searchNeedle)
+    const re = new RegExp(searchNeedle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i')
+    return (text) => re.test(text)
+  }, [searchNeedle])
 
   const passesLikeRating = (p) => {
     if (favorites.has(p.author)) return true
@@ -5086,14 +5092,14 @@ export default function App() {
     if (lang !== 'ru') {
       if (!isRomeoPost) return false
       if (searchNeedle) {
-        if (!searchRe.test(p.translations?.[lang] || p.text || '')) return false
+        if (!matchesSearch(p.translations?.[lang] || p.text || '')) return false
       }
       return true
     }
     if (isIgnoredAuthor(ignored, p.author)) return false
     if (romeoOnly && !isRomeoPost) return false
     if (favorites.has(p.author)) return true
-    if (searchNeedle && !searchRe.test(p.text || '')) return false
+    if (searchNeedle && !matchesSearch(p.text || '')) return false
     return passesLikeRating(p)
   }
 
