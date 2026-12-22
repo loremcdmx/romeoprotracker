@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import App from './App.jsx'
 import * as responsive from './hooks/useIsMobile.js'
 import { fetchPublicData } from './storage.js'
@@ -36,6 +36,9 @@ describe('marathon chart review tails', () => {
     fetchPublicData.mockResolvedValue({ posts: [], meta, leaderboards: null })
     render(<App />)
     await screen.findByTestId('pace-widget')
+    // Let the load settle: a hover right after the mount is lost while async work from
+    // the load is still pending (seen in a loaded full run; same as marathonStable.test.jsx).
+    await act(async () => {})
     return document.querySelector('.marathon-chart .mc-svg')
   }
   const num = (el, name) => +el.getAttribute(name)
