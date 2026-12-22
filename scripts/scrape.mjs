@@ -51,7 +51,7 @@ const ALERT_TIMEOUT_MS = 10_000
 
 function stampPostsHash(merged, meta) {
   const postsHash = createHash('sha1')
-    .update(JSON.stringify(merged.map(p => [p.id, p.likes, p.rating, p.text, p.translations, p.images, p.videos, p.date, p.brAfter])))
+    .update(JSON.stringify(merged.map(p => [p.id, p.likes, p.rating, p.text, p.translations, p.images, p.videos, p.date, p.brAfter, p.brBefore, p.sessionResult, p.rooms])))
     .digest('hex')
   if (postsHash !== meta.postsHash) {
     meta.postsHash = postsHash
@@ -776,7 +776,10 @@ async function main() {
   // Build list of pages to scan
   const pagesToScan = []
   if (isFullScan) {
-    for (let st = 0; st <= lastSt; st += 20) {
+    // Newest page first. A post deleted while the scan runs moves every later post one place back: read from
+    // the oldest page on, the first post of the next page slips onto a page already read, is seen nowhere and
+    // was pruned as deleted. Read backwards, it slips onto a page still to come.
+    for (let st = lastSt; st >= 0; st -= 20) {
       pagesToScan.push(st === 0 ? FORUM_URL : `${FORUM_URL}&st=${st}`)
     }
   } else {
@@ -797,8 +800,8 @@ async function main() {
   for (let i = 0; i < pagesToScan.length; i++) {
     const url = pagesToScan[i]
     if (i % 20 === 0 || !isFullScan) console.log(`📄 Page ${i + 1}/${pagesToScan.length}: ${url}`)
-    // Reuse already-fetched first page
-    const html = (url === firstPageUrl) ? firstPageHtml : await fetchPage(url)
+    // Reuse the first page fetched for the pager, except in a full scan, which must read it last (see above)
+    const html = (url === firstPageUrl && !isFullScan) ? firstPageHtml : await fetchPage(url)
     const pagePosts = parsePosts(html)
     if (pagePosts.length === 0) {
       // Every page of this thread holds posts. Zero parsed posts means the

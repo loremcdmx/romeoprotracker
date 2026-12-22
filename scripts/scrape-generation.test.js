@@ -161,6 +161,23 @@ describe('generation stamp written by the scraper', () => {
     expect(second.recent.postsChangedAt).toBe(second.meta.postsChangedAt)
   })
 
+  it('a reextract that corrects only the bankroll details of a post moves the stamp', () => {
+    const rooms = (gg) => ({ gg, ps: 0, king: 0, coin: 0, lux: 0 })
+    const answer = (before) => ({ vision: [{ text: JSON.stringify({ brBefore: before, brAfter: 11000, roomsBefore: rooms(before), roomsAfter: rooms(11000) }) }] })
+    const report = storedPost({ id: '1', author: 'Romeopro', text: 'Day 1:', images: ['https://static-forum.gipsyteam.ru/post-1_thumb.webp'] })
+    const args = ['--no-push', '--mode=reextract']
+    const first = run({ posts: [report], meta: baseMeta({ totalPosts: 1 }), anthropic: answer(10000), apiKey: 'k', args })
+    const aged = { ...first.meta, postsChangedAt: AGED }
+
+    const same = run({ posts: first.posts, meta: aged, anthropic: answer(10000), apiKey: 'k', args })
+    expect(same.meta.postsChangedAt).toBe(AGED)
+
+    const corrected = run({ posts: first.posts, meta: aged, anthropic: answer(10500), apiKey: 'k', args })
+    expect(corrected.compact.posts[0].bb).toBe(10500)
+    expect(corrected.meta.postsChangedAt).not.toBe(AGED)
+    expect(corrected.compact.postsChangedAt).toBe(corrected.meta.postsChangedAt)
+  })
+
   it('translate mode stamps the files it writes too', () => {
     const romeo = storedPost({ id: 20, author: 'Romeopro', timestamp: 1_800_000_000, text: 'Day 5: nothing to report at all today' })
     const r = run({
