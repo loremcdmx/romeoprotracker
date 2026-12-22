@@ -32,7 +32,7 @@ import { isPersistentApiError, isPostSpecificApiError, persistentApiWarning, val
 import { planPrune, pruneLimit } from './lib/prune.mjs'
 import { needsTranslation, translatePost } from './lib/translation.mjs'
 import { parseScrapeOptions } from './lib/scrape-options.mjs'
-import { buildCompactPosts, buildRecentFromCompact } from './lib/compact-posts.mjs'
+import { buildCompactPosts, buildRecentFromCompact, buildVolatileOverlay } from './lib/compact-posts.mjs'
 
 const FORUM_URL = 'https://forum.gipsyteam.ru/index.php?viewtopic=181676'
 const ROMEO_RE  = ROMEO_AUTHOR_RE   // exact account match, shared with the client
@@ -51,13 +51,16 @@ const ALERT_TIMEOUT_MS = 10_000
 
 function stampPostsHash(merged, meta) {
   const postsHash = createHash('sha1')
-    .update(JSON.stringify(merged.map(p => [p.id, p.likes, p.rating, p.text, p.translations, p.images, p.videos, p.date, p.brAfter])))
+    .update(JSON.stringify(merged.map(p => [p.id, p.likes, p.rating, p.text, p.translations, p.images, p.videos, p.date, p.brAfter, p.brBefore, p.sessionResult, p.rooms])))
     .digest('hex')
   if (postsHash !== meta.postsHash) {
     meta.postsHash = postsHash
     meta.postsChangedAt = new Date().toISOString()
   }
 }
+
+// Everything a run writes and commits, in every mode.
+const DATA_FILES = ['data/posts.json', 'data/meta.json', 'data/posts.min.json', 'data/posts.recent.json', 'data/posts.vol.json']
 
 async function persistScrapeOutputs({
   posts,
@@ -600,6 +603,7 @@ async function writeCompactPosts(merged, postsChangedAt = null) {
   await Promise.all([
     writeFile('data/posts.min.json', JSON.stringify(compactData)),
     writeFile('data/posts.recent.json', JSON.stringify(recentData)),
+    writeFile('data/posts.vol.json', JSON.stringify(buildVolatileOverlay(compactData))),
   ])
   return recentData.posts.length
 }
@@ -655,7 +659,7 @@ async function main() {
       posts,
       meta,
       writeCompact: true,
-      gitFiles: ['data/posts.json', 'data/meta.json', 'data/posts.min.json', 'data/posts.recent.json'],
+      gitFiles: DATA_FILES,
       commitMessage: `scraper: translate ${done} Romeo posts to en/es`,
     })
     return
@@ -753,7 +757,7 @@ async function main() {
       posts,
       meta,
       writeCompact: true,
-      gitFiles: ['data/posts.json', 'data/meta.json', 'data/posts.min.json', 'data/posts.recent.json'],
+      gitFiles: DATA_FILES,
       commitMessage: msg,
     })
     return
@@ -772,7 +776,10 @@ async function main() {
   // Build list of pages to scan
   const pagesToScan = []
   if (isFullScan) {
-    for (let st = 0; st <= lastSt; st += 20) {
+    // Newest page first. A post deleted while the scan runs moves every later post one place back: read from
+    // the oldest page on, the first post of the next page slips onto a page already read, is seen nowhere and
+    // was pruned as deleted. Read backwards, it slips onto a page still to come.
+    for (let st = lastSt; st >= 0; st -= 20) {
       pagesToScan.push(st === 0 ? FORUM_URL : `${FORUM_URL}&st=${st}`)
     }
   } else {
@@ -793,8 +800,8 @@ async function main() {
   for (let i = 0; i < pagesToScan.length; i++) {
     const url = pagesToScan[i]
     if (i % 20 === 0 || !isFullScan) console.log(`📄 Page ${i + 1}/${pagesToScan.length}: ${url}`)
-    // Reuse already-fetched first page
-    const html = (url === firstPageUrl) ? firstPageHtml : await fetchPage(url)
+    // Reuse the first page fetched for the pager, except in a full scan, which must read it last (see above)
+    const html = (url === firstPageUrl && !isFullScan) ? firstPageHtml : await fetchPage(url)
     const pagePosts = parsePosts(html)
     if (pagePosts.length === 0) {
       // Every page of this thread holds posts. Zero parsed posts means the
@@ -1088,7 +1095,7 @@ async function main() {
     posts: merged,
     meta,
     writeCompact: true,
-    gitFiles: ['data/posts.json', 'data/meta.json', 'data/posts.min.json', 'data/posts.recent.json'],
+    gitFiles: DATA_FILES,
     commitMessage: msg,
   })
 }

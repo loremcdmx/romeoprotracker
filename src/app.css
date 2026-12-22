@@ -360,6 +360,8 @@ button,select,input,summary{font:inherit}
 .pace-chart-value{font-size:10.5px;text-anchor:middle;paint-order:stroke;stroke:rgba(0,0,0,.35);stroke-width:2px;stroke-linejoin:round}
 .pace-chart-value.edge{text-anchor:end}
 .pace-chart-value.edge-start{text-anchor:start}
+/* no free spot beside the line: the card colour cuts the line around the digits */
+svg.pace-chart .pace-segment .pace-chart-value.over-line{stroke:var(--bg2);stroke-width:5px;opacity:1}
 .pace-chart-value.pos{fill:var(--pace-green)}
 .pace-chart-value.neg{fill:var(--pace-red)}
 .pace-plot-bg{fill:rgba(255,255,255,.014);stroke:rgba(255,255,255,.042);stroke-width:1}

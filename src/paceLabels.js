@@ -97,9 +97,13 @@ export function placePaceLabelSpots(labels, obstacles = [], { minX = -Infinity, 
   for (const label of labels) {
     // A `keep` label that cannot avoid every line still must not sit on a dot,
     // another label or the axis: lines are the soft constraint.
+    // One that ends up on a line is marked, so it can be drawn over it.
     let chosen = label.positions.find(pos => fits(label, pos, true))
-      || (label.keep ? label.positions.find(pos => fits(label, pos, false)) : null)
-    if (chosen == null && label.keep) chosen = label.positions[0]
+    if (chosen == null && label.keep) {
+      const fallback = label.positions.find(pos => fits(label, pos, false)) || label.positions[0]
+      const crossed = (label.avoidPaths || []).some(path => polylineTouchesRect(path, boxOf(label, fallback)))
+      chosen = crossed ? { ...fallback, overLine: true } : fallback
+    }
     if (chosen == null) continue
     placed.set(label.key, chosen)
     taken.push(boxOf(label, chosen))

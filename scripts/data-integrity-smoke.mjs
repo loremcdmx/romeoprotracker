@@ -1,4 +1,5 @@
 import { readFile } from 'node:fs/promises'
+import { buildVolatileOverlay } from './lib/compact-posts.mjs'
 import { validateMarathonIntegrity } from './lib/marathon-integrity.mjs'
 
 const [postsRaw, metaRaw] = await Promise.all([
@@ -28,7 +29,7 @@ for (const dir of ['data', 'public/data']) {
   const read = async (file) => {
     try { return JSON.parse(await readFile(`${dir}/${file}`, 'utf8')) } catch { return null }
   }
-  const [dirMeta, compact, recent] = await Promise.all([read('meta.json'), read('posts.min.json'), read('posts.recent.json')])
+  const [dirMeta, compact, recent, overlay] = await Promise.all([read('meta.json'), read('posts.min.json'), read('posts.recent.json'), read('posts.vol.json')])
   if (!dirMeta || !compact) continue
   const stamps = { 'posts.min.json': compact.postsChangedAt, 'posts.recent.json': recent?.postsChangedAt }
   for (const [file, stamp] of Object.entries(stamps)) {
@@ -38,6 +39,10 @@ for (const dir of ['data', 'public/data']) {
   }
   if (recent && (compact.postsChangedAt ?? null) !== (recent.postsChangedAt ?? null)) {
     generationErrors.push(`${dir}/posts.recent.json (${recent.postsChangedAt ?? 'no stamp'}) and ${dir}/posts.min.json (${compact.postsChangedAt ?? 'no stamp'}) differ`)
+  }
+  // Absent until the first scraper run that knows the file.
+  if (overlay && JSON.stringify(overlay) !== JSON.stringify(buildVolatileOverlay(compact))) {
+    generationErrors.push(`${dir}/posts.vol.json was not built from ${dir}/posts.min.json`)
   }
   generations.push(`${dir}: ${compact.postsChangedAt ?? 'not stamped yet'}`)
 }

@@ -4,7 +4,7 @@
 // "Infinity"/"NaN", leak no bare "0" into the layout and log no console error
 // (React reports every NaN attribute through console.error).
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import App, { buildPaceSegments } from './App.jsx'
 import { fetchPublicData } from './storage.js'
 import { warsawDayKey } from './utils.js'
@@ -47,6 +47,7 @@ async function mount(data, { lang = 'ru', grouping = 'sessions', width = 1280 } 
   fetchPublicData.mockResolvedValue(structuredClone(data))
   const view = render(<App />)
   await waitFor(() => expect(document.querySelector('.hero, [data-testid="pace-widget"]')).toBeTruthy())
+  await act(async () => {}) // let the load settle: a hover right after the mount can be lost
   return view
 }
 

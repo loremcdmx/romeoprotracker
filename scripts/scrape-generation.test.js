@@ -7,7 +7,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { buildCompactPosts, buildRecentFromCompact, hashCompactPrefix } from './lib/compact-posts.mjs'
+import { buildCompactPosts, buildRecentFromCompact, buildVolatileOverlay, hashCompactPrefix } from './lib/compact-posts.mjs'
 import { baseMeta, pageHtml, runScrape, storedPost } from './test-support/scrape-sandbox.mjs'
 
 vi.setConfig({ testTimeout: 60_000 })
@@ -72,6 +72,47 @@ describe('generation stamp in the compact builders', () => {
   })
 })
 
+describe('posts.vol.json: likes, ratings and avatars of the posts before the recent tail', () => {
+  it('holds likes by position and [rating, avatar] by author, for the old posts only', () => {
+    const posts = samplePosts(6)
+    posts[1].rating = 77
+    posts[2].avatar = null
+    const overlay = buildVolatileOverlay(buildCompactPosts(posts), { tailCount: 2 })
+    expect(overlay.l).toEqual([0, 1, 2, 3])
+    expect(overlay.u).toEqual({
+      Romeopro: [10, '/img/av-0.png'], User1: [77, '/img/av-1.png'], User2: [10, null], User3: [10, '/img/av-3.png'],
+    })
+  })
+
+  it('an author whose old posts disagree gets the values of the latest of them', () => {
+    const posts = samplePosts(6).map((p) => ({ ...p, author: 'Romeopro' }))
+    posts[1].rating = 20
+    posts[3].rating = 30
+    posts[3].avatar = '/img/latest.png'
+    posts[5].avatar = '/img/tail.png'
+    expect(buildVolatileOverlay(buildCompactPosts(posts), { tailCount: 2 }).u).toEqual({ Romeopro: [30, '/img/latest.png'] })
+  })
+
+  it('is empty while the thread is not longer than the tail, and for no data', () => {
+    expect(buildVolatileOverlay(buildCompactPosts(samplePosts(5)))).toEqual({ l: [], u: {} })
+    expect(buildVolatileOverlay(null)).toEqual({ l: [], u: {} })
+  })
+
+  it('a scraper run writes it from the same archive', () => {
+    const stored = samplePosts(253).map((p) => storedPost({ id: Number(p.id), author: p.author, text: p.text, likes: p.likes }))
+    const added = { id: 5000, author: 'B', html: 'fresh post', ts: 1_800_000_000, likes: 0 }
+    const r = run({ posts: stored, meta: baseMeta({ totalPosts: 253 }), pages: thread(...stored.slice(-3).map(asForum), added) })
+    expect(r.status).toBe(0)
+    const overlay = JSON.parse(bytes(r, 'posts.vol.json'))
+    expect(overlay.l).toHaveLength(r.compact.posts.length - r.recent.posts.length)
+    expect(overlay.l.length).toBeGreaterThan(0)
+    expect(overlay).toEqual(JSON.parse(JSON.stringify(buildVolatileOverlay(r.compact))))
+    // The same list goes to `git add`: a file missing here is written and never published.
+    const listed = r.output.match(/Local-only mode: updated (.*), skipped/)[1].split(', ')
+    expect(listed.sort()).toEqual(fs.readdirSync(path.join(r.dir, 'data')).map((f) => `data/${f}`).sort())
+  })
+})
+
 describe('generation stamp written by the scraper', () => {
   const stored = () => storedPost({ id: 10, author: 'A', text: 'same body' })
 
@@ -118,6 +159,32 @@ describe('generation stamp written by the scraper', () => {
     expect(Date.parse(second.meta.postsChangedAt)).toBeGreaterThan(Date.parse(first.meta.postsChangedAt))
     expect(second.compact.postsChangedAt).toBe(second.meta.postsChangedAt)
     expect(second.recent.postsChangedAt).toBe(second.meta.postsChangedAt)
+  })
+
+  it('a reextract that corrects only the bankroll details of a post moves the stamp', () => {
+    const rooms = (gg) => ({ gg, ps: 0, king: 0, coin: 0, lux: 0 })
+    const answer = (before) => ({ vision: [{ text: JSON.stringify({ brBefore: before, brAfter: 11000, roomsBefore: rooms(before), roomsAfter: rooms(11000) }) }] })
+    const report = storedPost({ id: '1', author: 'Romeopro', text: 'Day 1:', images: ['https://static-forum.gipsyteam.ru/post-1_thumb.webp'] })
+    const args = ['--no-push', '--mode=reextract']
+    const first = run({ posts: [report], meta: baseMeta({ totalPosts: 1 }), anthropic: answer(10000), apiKey: 'k', args })
+    const aged = { ...first.meta, postsChangedAt: AGED }
+
+    const same = run({ posts: first.posts, meta: aged, anthropic: answer(10000), apiKey: 'k', args })
+    expect(same.meta.postsChangedAt).toBe(AGED)
+
+    const corrected = run({ posts: first.posts, meta: aged, anthropic: answer(10500), apiKey: 'k', args })
+    expect(corrected.compact.posts[0].bb).toBe(10500)
+    expect(corrected.meta.postsChangedAt).not.toBe(AGED)
+    expect(corrected.compact.postsChangedAt).toBe(corrected.meta.postsChangedAt)
+
+    // the same balances, split between the rooms in another way
+    const split = { ...rooms(9000), ps: 1000 }
+    const moved = run({
+      posts: first.posts, meta: aged, apiKey: 'k', args,
+      anthropic: { vision: [{ text: JSON.stringify({ brBefore: 10000, brAfter: 11000, roomsBefore: split, roomsAfter: rooms(11000) }) }] },
+    })
+    expect(moved.compact.posts[0]).toMatchObject({ bb: 10000, sr: 1000, rm: { before: { gg: 9000, ps: 1000 } } })
+    expect(moved.meta.postsChangedAt).not.toBe(AGED)
   })
 
   it('translate mode stamps the files it writes too', () => {

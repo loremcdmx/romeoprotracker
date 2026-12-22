@@ -135,6 +135,9 @@ const BOOTSTRAP_TIMEOUT_MS = IS_TEST ? 150 : 1800
 // posts payload needs far longer than the headers do on a slow link, but a body
 // that stops arriving must still end in a timeout instead of hanging forever.
 const HEAVY_BODY_TIMEOUT_MS = IS_TEST ? 300 : 30000
+// posts.vol.json is optional (about 25 KB): when it does not come at once, the
+// full archive is the answer, and it must not wait behind a stalled request.
+const OVERLAY_TIMEOUT_MS = IS_TEST ? 150 : 2500
 const SOURCE_SETTLE_MS = IS_TEST ? 0 : 1400
 // A raw copy cut because another source covers it is restarted when that
 // source's posts have not produced response headers this long after the cut.
@@ -150,8 +153,8 @@ const CLOCK_SKEW_TOLERANCE_MS = 5000
 // (postsMismatchMeta). A record built from a pair that does not match is
 // repaired by the following polls (healSkewedCache): the full archive is
 // asked again at most once and only after that cache window; the repair stops
-// after the give-up time (the next structural change replaces the record
-// anyway).
+// when the tab has tried for the give-up time (the next structural change
+// replaces the record anyway).
 const SKEW_FULL_RETRY_MS = 330 * 1000
 const SKEW_GIVE_UP_MS = 30 * 60 * 1000
 
@@ -1019,11 +1022,50 @@ function deliverLateSources(background) {
     })
 }
 
+// The cached archive with the likes, author rating and avatar of the posts
+// before the tail taken from posts.vol.json. A new object: the cached one is
+// never changed. Whether the overlay really belongs to the delta is decided by
+// mergeRecentIntoCompact's prefix hash over the result, nothing is trusted here.
+export function applyVolatileOverlay(compact, overlay) {
+  const likes = overlay?.l
+  const users = overlay?.u
+  if (!Array.isArray(likes) || !users || likes.length > compact.posts.length) return null
+  const avatars = Array.isArray(compact.avatars) ? [...compact.avatars] : []
+  const avatarIndex = new Map(avatars.map((url, i) => [url, i]))
+  const posts = compact.posts.slice()
+  for (let i = 0; i < likes.length; i++) {
+    const post = posts[i]
+    if (!post) return null
+    const name = typeof post.a === 'number' && compact.authors ? compact.authors[post.a] : post.a
+    const user = Object.prototype.hasOwnProperty.call(users, name ?? '') ? users[name ?? ''] : null
+    const rating = Array.isArray(user) ? user[0] : (post.r ?? 0)
+    const url = Array.isArray(user) ? user[1] : null
+    const avatarMoved = Boolean(url) && avatars[post.v] !== url
+    if ((post.l || 0) === likes[i] && (post.r ?? 0) === rating && !avatarMoved) continue
+    const next = { ...post, r: rating }
+    if (likes[i]) next.l = likes[i]
+    else delete next.l
+    if (avatarMoved) {
+      if (!avatarIndex.has(url)) avatarIndex.set(url, avatars.push(url) - 1)
+      next.v = avatarIndex.get(url)
+    }
+    posts[i] = next
+  }
+  return { ...compact, avatars, posts }
+}
+
 async function tryDeltaDownload(base, baseCompact, knownMeta) {
   if (!baseCompact || !knownMeta?.recentCount) return null
   try {
     const recent = await fetchJson(`${base}/posts.recent.json`, JSON_FETCH_TIMEOUT_MS)
-    const merged = mergeRecentIntoCompact(baseCompact, recent, knownMeta)
+    let merged = mergeRecentIntoCompact(baseCompact, recent, knownMeta)
+    // Only when the prefix hash is the one thing in the way: any other refusal
+    // (another run's counts or stamp, a tail id the cache lacks) stays as it was.
+    if (!merged && recent?.prefixHash != null && mergeRecentIntoCompact(baseCompact, { ...recent, prefixHash: null }, knownMeta)) {
+      const overlay = await fetchJson(`${base}/posts.vol.json`, OVERLAY_TIMEOUT_MS)
+      const refreshed = applyVolatileOverlay(baseCompact, overlay)
+      if (refreshed) merged = mergeRecentIntoCompact(refreshed, recent, knownMeta)
+    }
     if (!merged) return null
     return { compact: merged, posts: null, meta: knownMeta, source: base }
   } catch {
@@ -1049,6 +1091,9 @@ async function downloadFrom(bases, { baseCompact = null, knownMetas = null } = {
 // Records whose one full-archive retry was already spent in this tab, by
 // their `skewedAt` stamp.
 const skewFullRetried = new Set()
+// When this tab first tried to repair a record (by `skewedAt`): the give-up
+// time counts from here, so a hidden or closed tab does not use it up.
+const skewFirstTry = new Map()
 
 // A cache record written from a new meta.json and an older posts file looks
 // current to every later probe, because the source's meta now equals the
@@ -1056,8 +1101,8 @@ const skewFullRetried = new Set()
 // meta:
 //  - the small posts.recent.json delta, on every poll. It carries its own
 //    totalPosts, so a copy that is still stale is refused by the merge;
-//  - the full archive once, and only after the CDN cache window, when no
-//    delta could be applied. An archive that still lags is not taken.
+//  - the full archive once, and only after the CDN cache window and within
+//    the give-up time of the mismatch, when no delta could be applied. An archive that still lags is not taken.
 // Only records marked by setCache are touched: an unmarked record (written by
 // an older version, or from a consistent pair) is never "repaired".
 //
@@ -1082,7 +1127,9 @@ async function healSkewedCache(cached, probe, knownMetas) {
   const since = cached?.skewedAt
   if (!Number.isFinite(since)) return null
   const age = Date.now() - since
-  if (age < 0 || age > SKEW_GIVE_UP_MS) return null
+  if (age < 0) return null
+  if (!skewFirstTry.has(since)) skewFirstTry.set(since, Date.now())
+  if (Date.now() - skewFirstTry.get(since) > SKEW_GIVE_UP_MS) return null
   const rawBase = getRawBase()
   let bases = probe.bases
     .filter((base, i) => probe.metas[i] && !hasPayloadAdvanced({ meta: cached.meta }, { meta: probe.metas[i] }))
@@ -1103,7 +1150,9 @@ async function healSkewedCache(cached, probe, knownMetas) {
     const delta = await tryDeltaDownload(base, cached.compact, knownMetas.get(base))
     if (delta && (exact ? ofItsMeta(delta) : appendsToCached(cached.compact, delta.compact))) return delta
   }
-  if (age < SKEW_FULL_RETRY_MS || skewFullRetried.has(since)) return null
+  // An old record gets the small repair only: were the origins still out of step, every page load would
+  // otherwise download the whole archive again.
+  if (age < SKEW_FULL_RETRY_MS || age > SKEW_GIVE_UP_MS || skewFullRetried.has(since)) return null
   skewFullRetried.add(since)
   for (const base of bases) {
     const full = await fetchFromBase(base, null, null, null, knownMetas.get(base)).catch(() => null)

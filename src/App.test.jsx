@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import App from './App.jsx'
 import * as responsive from './hooks/useIsMobile.js'
 import { translate } from './i18n.js'
@@ -1317,6 +1317,7 @@ describe('App', () => {
       }))
       render(<App />)
       await screen.findByTestId('pace-widget')
+      await act(async () => {}) // let the load settle: a hover right after the mount can be lost
       const svg = document.querySelector('.marathon-chart .mc-svg')
       const markers = [...svg.querySelectorAll('g[data-start][data-end]')]
       let nextIndex = 0
@@ -1820,6 +1821,7 @@ describe('App', () => {
     }))
     render(<App />)
     await screen.findByTestId('pace-widget')
+    await act(async () => {}) // let the load settle: a hover right after the mount can be lost
 
     const overlay = document.querySelector('[data-testid="mc-hover-capture"]')
     expect(overlay).toBeTruthy()
@@ -1848,6 +1850,7 @@ describe('App', () => {
     }))
     render(<App />)
     await screen.findByTestId('pace-widget')
+    await act(async () => {}) // let the load settle: a hover right after the mount can be lost
     const overlay = document.querySelector('[data-testid="mc-hover-capture"]')
     const dots = [...document.querySelectorAll('g[data-start][data-end]')]
       .map((g) => ({ end: g.dataset.end, cx: Number(g.querySelector('.mc-dot').getAttribute('cx')) }))
@@ -1974,6 +1977,7 @@ describe('App', () => {
     }))
     render(<App />)
     const widget = await screen.findByTestId('session-mtt-widget')
+    await act(async () => {}) // let the load settle: a hover right after the mount can be lost
     const capture = widget.querySelector('[data-testid="smtt-hover-capture"]')
     expect(capture).toBeTruthy()
 
@@ -2059,6 +2063,7 @@ describe('App', () => {
       }))
       render(<App />)
       await screen.findByTestId('pace-widget')
+      await act(async () => {}) // let the load settle: a hover right after the mount can be lost
       const chart = document.querySelector('.marathon-chart')
       fireEvent.click(within(chart).getByText(translate('ru', 'period_month')))
       await waitFor(() => {
@@ -2079,6 +2084,7 @@ describe('App', () => {
       }))
       render(<App />)
       await screen.findByTestId('pace-widget')
+      await act(async () => {}) // let the load settle: a hover right after the mount can be lost
       const chart = document.querySelector('.marathon-chart')
       for (const period of ['period_month', 'period_week']) {
         fireEvent.click(within(chart).getByText(translate('ru', period)))
@@ -2126,6 +2132,7 @@ describe('App', () => {
       }))
       render(<App />)
       const widget = await screen.findByTestId('pace-widget')
+      await act(async () => {}) // let the load settle: a hover right after the mount can be lost
       const note = widget.querySelector('.pace-summary-note')?.textContent || ''
       // "+288.2k$ / 28 987 МТТ" — compare the MTT figure exactly
       const mtt = (note.match(/\/\s*([\d\s\u202F]+)\s*МТТ/)?.[1] || '').replace(/\D/g, '')
@@ -2151,6 +2158,7 @@ describe('App', () => {
       }))
       render(<App />)
       await screen.findByTestId('mc-hover-capture')
+      await act(async () => {}) // let the load settle: a hover right after the mount can be lost
       const markers = [...document.querySelectorAll('g[data-start][data-end]')]
       const biggest = markers.reduce((b, m) => +m.dataset.count > +(b?.dataset.count || 0) ? m : b, null)
       // the old 20-session blob is impossible now — 6 is the hard ceiling
@@ -2265,6 +2273,7 @@ describe('App', () => {
       fetchPublicData.mockResolvedValue({ ...makeMockData(), posts })
       render(<App />)
       await screen.findByTestId('pace-widget')
+      await act(async () => {}) // let the load settle: a hover right after the mount can be lost
     }
     const barFor = (ts) => [...document.querySelectorAll('[role="button"][aria-label]')]
       .find((bar) => bar.getAttribute('aria-label').startsWith(`${warsawDayKey(ts)}:`))

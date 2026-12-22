@@ -104,6 +104,27 @@ describe('SCR-8 / DL-1: deletions are reconciled by complete full scans only', (
     expect(r.output).toContain('Romeo post(s) no longer listed')
   })
 
+  it('a post deleted while the scan runs does not take a live neighbour with it', () => {
+    // The forum drops post 1150 half-way through the scan: pages asked after that moment are re-flowed.
+    const before = forumWithout([])
+    const after = forumWithout(['1150'])
+    const all = Object.keys(before).map(Number).sort((a, b) => a - b)
+    const scan = (order) => {
+      const pages = {}
+      order.forEach((st, i) => { pages[st] = i < order.length / 2 ? before[st] : after[st] })
+      // page 0 is also asked first of all, for the pager
+      if (order[0] !== 0) pages[0] = { seq: [before[0], after[0]] }
+      return run({ posts: stored, meta: baseMeta({ totalPosts: TOTAL }), pages, args: full })
+    }
+    const r = scan([...all].reverse())
+    expect(r.status).toBe(0)
+    // the scan really goes in the order the mock assumes
+    const asked = r.calls.map(l => Number(l.match(/[?&]st=(\d+)/)?.[1] ?? 0)).filter((st, i) => i > 0)
+    expect(asked).toEqual([...all].reverse())
+    const lost = stored.map(p => p.id).filter(id => !idsOf(r).has(id))
+    expect(lost).toEqual(['1150'])
+  })
+
   describe('a normal (non-full) scan never prunes', () => {
     // The fixture removes every OTHER barrier, so `isFullScan` is the only thing
     // standing between this scan and the prune: a two-page thread (the normal

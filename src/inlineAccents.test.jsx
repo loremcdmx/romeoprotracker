@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import App from './App.jsx'
 import { translate } from './i18n.js'
 import { fetchPublicData } from './storage.js'
@@ -54,6 +54,7 @@ describe('hard-coded accents moved off inline styles', () => {
   it('the author rating link takes pos/neg from a class, with no inline colour or fill', async () => {
     render(<App />)
     await screen.findByText(translate('ru', 'hs_br'))
+    await act(async () => {}) // let the load settle: a hover right after the mount can be lost
     const links = [...document.querySelectorAll('.post-card .pc-author-meta a')]
     const pos = links.find((a) => a.classList.contains('pos'))
     const neg = links.find((a) => a.classList.contains('neg'))
@@ -71,6 +72,7 @@ describe('hard-coded accents moved off inline styles', () => {
   it('the marathon tooltip pill carries the sign as a class, not an inline colour', async () => {
     render(<App />)
     await screen.findByTestId('mc-hover-capture')
+    await act(async () => {}) // let the load settle: a hover right after the mount can be lost
     const seen = new Map()
     for (const marker of document.querySelectorAll('.marathon-chart g[data-start][data-end]')) {
       fireEvent.mouseEnter(marker)
@@ -89,6 +91,7 @@ describe('hard-coded accents moved off inline styles', () => {
   it('the activity tooltip author rows use classes for the rating and the best-likes colours', async () => {
     render(<App />)
     await screen.findByTestId('mc-hover-capture')
+    await act(async () => {}) // let the load settle: a hover right after the mount can be lost
     let tooltip = null
     for (const bar of document.querySelectorAll('.activity-bar')) {
       fireEvent.mouseEnter(bar)

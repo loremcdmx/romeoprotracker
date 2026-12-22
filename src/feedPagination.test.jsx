@@ -129,6 +129,32 @@ describe('feed pagination', () => {
     expect(cardAuthors()[0]).toBe('User1')
   })
 
+  it.each([
+    ['СТАВКА', ['User1']], // case-insensitive in Cyrillic, both ways
+    ['ставка', ['User1']],
+    ['(1.5$)', ['User2']], // regex characters are plain text
+    ['1x5', []],
+    ['a|b', ['User4']],
+    ['[quote', ['User5']],
+    ['c:\\tmp', ['User6']],
+    ['ёж', ['User3']],
+  ])('search %s matches it as plain text, in any case', async (query, authors) => {
+    const texts = ['nothing', 'Моя Ставка сыграла', 'бай-ин (1.5$) и всё', 'Ёжик в тумане', 'x a|b y', '[QUOTE]q[/QUOTE]', 'C:\\Tmp']
+    await renderApp(makePosts(7).map((p, i) => ({ ...p, text: texts[i] })))
+    openSearchAndType(query)
+    await waitFor(() => expect(cardAuthors()).toEqual(authors))
+  })
+
+  it('a very long pasted text is searched too, it does not take the page down', async () => {
+    const wall = 'Стена текста '.repeat(3200).trim() // 41,599 characters, over the engine's limit for one regex
+    await renderApp(makePosts(3).map((p, i) => ({ ...p, text: i === 1 ? `до ${wall} после` : 'nothing' })))
+    openSearchAndType(wall.toUpperCase())
+    await waitFor(() => expect(cardAuthors()).toEqual(['User1']))
+    openSearchAndType(`${wall}!`)
+    await waitFor(() => expect(cardAuthors()).toEqual([]))
+    expect(document.querySelector('.filter-active-count')).toBeTruthy()
+  })
+
   it('a search with fewer pages than the current page lands on page 1, not on its last page', async () => {
     // 25 of the 400 posts contain "needle": 2 pages, while the reader is on page 5
     const posts = makePosts(400).map((p, i) => (i % 16 === 0 ? { ...p, text: `needle ${p.text}` } : p))

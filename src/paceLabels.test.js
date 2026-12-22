@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { paceLabelBox, placePaceValueLabels } from './paceLabels.js'
+import { paceLabelBox, placePaceLabelSpots, placePaceValueLabels } from './paceLabels.js'
 
 const label = (key, x, baselines, extra = {}) => ({ key, x, anchor: 'middle', width: 36, baselines, ...extra })
 const xLabelRow = (x, width = 30) => ({ left: x - width / 2, right: x + width / 2, top: 200, bottom: 211 })
@@ -50,5 +50,24 @@ describe('placePaceValueLabels', () => {
   it('anchors end-aligned labels to their right edge', () => {
     expect(paceLabelBox({ x: 100, anchor: 'end', width: 40 }, 50)).toMatchObject({ left: 60, right: 100 })
     expect(paceLabelBox({ x: 100, anchor: 'middle', width: 40 }, 50)).toMatchObject({ left: 80, right: 120 })
+  })
+})
+
+describe('E-4: the latest label where every spot touches a line', () => {
+  const latest = (path) => ({
+    key: 'last', width: 36, keep: true, avoidPaths: [path], pathPad: 4,
+    positions: [{ x: 100, anchor: 'middle', baseline: 60 }, { x: 88, anchor: 'end', baseline: 60 }],
+  })
+
+  it('is marked when the line runs through it', () => {
+    const spot = placePaceLabelSpots([latest([{ x: 0, y: 55 }, { x: 200, y: 55 }])]).get('last')
+    expect(spot).toEqual({ x: 100, anchor: 'middle', baseline: 60, overLine: true })
+  })
+
+  it('is not marked when a spot is free, nor when the line only passes close by', () => {
+    // free of the first spot by the full margin
+    expect(placePaceLabelSpots([latest([{ x: 70, y: 0 }, { x: 70, y: 200 }])]).get('last').overLine).toBeUndefined()
+    // 3 units left of the first spot and through the second one: the first stays, clear of the line
+    expect(placePaceLabelSpots([latest([{ x: 79, y: 0 }, { x: 79, y: 200 }])]).get('last')).toEqual({ x: 100, anchor: 'middle', baseline: 60 })
   })
 })

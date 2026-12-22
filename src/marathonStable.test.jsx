@@ -88,6 +88,24 @@ describe('marathon chart points stay stable across equal payloads', () => {
     vi.useRealTimers()
   })
 
+  it('a theme switch recolours the line without re-running the geometry', async () => {
+    await mount(makeMeta())
+    const colours = () => [...document.querySelectorAll('#mcLineGrad stop')].map(n => n.getAttribute('stop-color'))
+    const offsets = () => [...document.querySelectorAll('#mcLineGrad stop')].map(n => n.getAttribute('offset'))
+    const built = marathonGeomBuilds.count
+    const dark = colours()
+    const darkOffsets = offsets()
+    expect(new Set(dark)).toEqual(new Set(['#76d982', '#ff665d']))
+
+    await act(async () => { fireEvent.click(document.querySelector('.theme-toggle')) })
+    expect(colours()).toEqual(dark.map(c => (c === '#76d982' ? '#2e8b3a' : '#c8362e')))
+    expect(offsets()).toEqual(darkOffsets)
+
+    await act(async () => { fireEvent.click(document.querySelector('.theme-toggle')) })
+    expect(colours()).toEqual(dark)
+    expect(marathonGeomBuilds.count).toBe(built)
+  })
+
   it('a deep-cloned meta with the same history does not rebuild the geometry; a changed point does', async () => {
     const meta = makeMeta()
     await mount(meta)

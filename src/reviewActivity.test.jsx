@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import App from './App.jsx'
 import { translate, fmtDateShortLang } from './i18n.js'
 import { fetchPublicData } from './storage.js'
@@ -140,6 +140,7 @@ describe('activity chart and top lists in the app', () => {
     fetchPublicData.mockResolvedValue(data([post('1', '2026-10-21'), post('2', '2026-10-23')]))
     render(<App />)
     const heading = await screen.findByText(translate('ru', 'chart_activity'))
+    await act(async () => {}) // let the load settle: a hover right after the mount can be lost
     const chart = heading.closest('.chart-wrap')
     expect(chart.querySelectorAll('.activity-bar-rect')).toHaveLength(30)
     const gap = chart.querySelector('g.activity-gap[aria-label^="2026-10-22"]')
@@ -168,6 +169,7 @@ describe('activity chart and top lists in the app', () => {
     fetchPublicData.mockResolvedValue(data([post('1', '2026-10-21'), post('2', '2026-10-23')]))
     render(<App />)
     const heading = await screen.findByText(translate('ru', 'chart_activity'))
+    await act(async () => {}) // let the load settle: a hover right after the mount can be lost
     const chart = heading.closest('.chart-wrap')
     const bar = chart.querySelector('.activity-bar[aria-label^="2026-10-21"]')
     fireEvent.click(bar)
@@ -180,6 +182,7 @@ describe('activity chart and top lists in the app', () => {
     fetchPublicData.mockResolvedValue(data([post('1', '2026-12-31'), post('2', '2027-01-02')]))
     render(<App />)
     const heading = await screen.findByText(translate('ru', 'chart_activity'))
+    await act(async () => {}) // let the load settle: a hover right after the mount can be lost
     const chart = heading.closest('.chart-wrap')
     const labels = [...chart.querySelectorAll('.chart-label')].map(n => n.textContent)
     expect(labels.every(l => /\d{2}$/.test(l) && l.split(' ').length === 3)).toBe(true)
@@ -190,6 +193,7 @@ describe('activity chart and top lists in the app', () => {
     fetchPublicData.mockResolvedValue(data([post('1', '2026-10-21'), post('2', '2026-10-23')]))
     render(<App />)
     const heading = await screen.findByText(translate('ru', 'chart_activity'))
+    await act(async () => {}) // let the load settle: a hover right after the mount can be lost
     const chart = heading.closest('.chart-wrap')
     expect(chart.querySelectorAll('.activity-mobile-bar')).toHaveLength(30)
     expect(chart.querySelectorAll('.activity-mobile-bar.empty').length).toBe(28)
@@ -207,6 +211,7 @@ describe('activity chart and top lists in the app', () => {
     fetchPublicData.mockResolvedValue(data([post('1', '2026-10-20', { likes: 9, text: 'old hot post' })]))
     render(<App />)
     await screen.findByText(translate('ru', 'chart_activity'))
+    await act(async () => {}) // let the load settle: a hover right after the mount can be lost
     const head = document.querySelector('.forum-top-head')
     expect(head).toBeTruthy()
     // all-time shows the post
@@ -225,6 +230,7 @@ describe('activity chart and top lists in the app', () => {
     ]))
     render(<App />)
     await screen.findByText(translate('ru', 'chart_activity'))
+    await act(async () => {}) // let the load settle: a hover right after the mount can be lost
     const list = document.querySelector('.mobile-top-list')
     const texts = [...list.querySelectorAll('.mobile-top-text')].map(n => n.textContent)
     expect(texts).toEqual([`📷 ${translate('ru', 'image_caption')}`, 'Day 51: 40:'])
@@ -241,6 +247,7 @@ describe('activity chart and top lists in the app', () => {
     ]))
     render(<App />)
     await screen.findByText(translate('ru', 'chart_activity'))
+    await act(async () => {}) // let the load settle: a hover right after the mount can be lost
     const imgs = document.querySelectorAll('[data-testid^="sidebar-top-item-"] img')
     expect(imgs.length).toBeGreaterThanOrEqual(2)
     for (const img of imgs) {

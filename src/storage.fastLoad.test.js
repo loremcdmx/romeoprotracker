@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { CACHE_KEY } from './cacheConfig.js'
-import { expandPosts, mergeRecentIntoCompact } from './storage.js'
-import { hashCompactPrefix } from '../scripts/lib/compact-posts.mjs'
+import { applyVolatileOverlay, expandPosts, mergeRecentIntoCompact } from './storage.js'
+import { buildVolatileOverlay, hashCompactPrefix } from '../scripts/lib/compact-posts.mjs'
 
 const MIN = 60 * 1000
 
@@ -92,6 +92,7 @@ const isRaw = (href) => href.includes('raw.githubusercontent.com')
 const isMeta = (href) => href.endsWith('/meta.json')
 const isRecent = (href) => href.endsWith('/posts.recent.json')
 const isHeavy = (href) => href.endsWith('/posts.min.json')
+const isOverlay = (href) => href.endsWith('/posts.vol.json')
 
 describe('mergeRecentIntoCompact', () => {
   it('merges overlapping tail and new posts while remapping dictionaries and matching prefixHash', () => {
@@ -196,6 +197,130 @@ describe('fast loading: SWR, progressive bootstrap, and delta merges', () => {
     expect(onFresher.mock.calls[0][0].posts.map((p) => p.id)).toEqual(['1', '2', '3', '4', '5', '6', '7'])
     expect(log.some((e) => isHeavy(e.href))).toBe(false)
     expect(log.some((e) => isRecent(e.href) && isRaw(e.href))).toBe(true)
+  })
+
+  describe('likes, ratings and avatars of old posts changed (posts.vol.json)', () => {
+    // The archive the scraper has now: the full scan moved likes and a rating on old posts,
+    // one author has a new avatar, posts 6 and 7 are new.
+    const nowCompact = () => {
+      const c = makeCompact(['1', '2', '3', '4', '5', '6', '7'])
+      c.avatars = ['/img/a.png', '/img/romeo-new.png']
+      c.posts.forEach((p) => { p.r = p.a === 0 ? 900 : 10; if (p.a === 0) p.v = 1 })
+      c.posts[1].l = 77
+      delete c.posts[2].l
+      return c
+    }
+    const recentOf = (c) => ({
+      ...makeRecent(['4', '5', '6', '7'], { totalPosts: 7, baseTs: 1030, prefixHash: hashCompactPrefix(c.posts, 3) }),
+    })
+    const overlayOf = (c) => JSON.parse(JSON.stringify(buildVolatileOverlay(c, { tailCount: 4 })))
+
+    async function revalidate({ overlay, recent, compact = nowCompact(), cached = makeCompact(['1', '2', '3', '4', '5']) }) {
+      const { fetchPublicData } = await loadStorage()
+      localStorage.setItem(CACHE_KEY, JSON.stringify({ ts: Date.now() - 10 * MIN, compact: cached, meta: BASE, source: 'cached' }))
+      const { fetchSpy, log } = slowFetch((href) => {
+        const raw = isRaw(href)
+        if (isMeta(href)) return { delay: raw ? 300 : 50, body: raw ? AHEAD : BASE }
+        if (isRecent(href)) return { delay: 50, body: recent }
+        if (isOverlay(href)) return overlay ? { delay: 50, body: overlay } : { delay: 50, status: 404 }
+        return { delay: 200, body: compact }
+      })
+      vi.stubGlobal('fetch', fetchSpy)
+      const onFresher = vi.fn()
+      const { outcome } = await settle(fetchPublicData({ onFresher, staleWhileRevalidate: true }))
+      const first = outcome.value.posts.map((p) => p.likes)
+      await vi.advanceTimersByTimeAsync(3000)
+      const asked = (is) => log.filter((e) => is(e.href)).length
+      return { first, stale: outcome.value, fresh: onFresher.mock.calls.at(-1)?.[0], calls: onFresher.mock.calls.length, asked }
+    }
+
+    it('the cached archive is brought up to date without posts.min.json', async () => {
+      const now = nowCompact()
+      const { first, stale, fresh, calls, asked } = await revalidate({ overlay: overlayOf(now), recent: recentOf(now) })
+      expect(calls).toBe(1)
+      expect(asked(isOverlay)).toBe(1)
+      expect(asked(isHeavy)).toBe(0)
+      expect(fresh.posts.map((p) => p.id)).toEqual(['1', '2', '3', '4', '5', '6', '7'])
+      // Old posts read exactly as in the full archive.
+      expect(fresh.posts.slice(0, 3)).toEqual(expandPosts(now).slice(0, 3))
+      expect(fresh.posts[1].likes).toBe(77)
+      expect(fresh.posts[2].likes).toBe(0)
+      expect(fresh.posts[0].avatar).toContain('/img/romeo-new.png')
+      // The payload already on screen is not changed under the reader.
+      expect(first).toEqual([1, 2, 3, 4, 5])
+      expect(stale.posts.map((p) => p.likes)).toEqual(first)
+    })
+
+    it('an overlay of another run is refused by the prefix hash: full download, right numbers', async () => {
+      const now = nowCompact()
+      const older = overlayOf(now)
+      older.l[1] = 76
+      const { fresh, asked } = await revalidate({ overlay: older, recent: recentOf(now) })
+      expect(asked(isHeavy)).toBe(1)
+      expect(fresh.posts[1].likes).toBe(77)
+    })
+
+    it.each([
+      ['missing (404: a site or a GitHub copy from before this file)', null],
+      ['malformed', { l: 'x' }],
+      ['longer than the archive', { l: Array(50).fill(1), u: {} }],
+    ])('an overlay that is %s falls back to the full download', async (_, overlay) => {
+      const now = nowCompact()
+      const { fresh, asked } = await revalidate({ overlay, recent: recentOf(now) })
+      expect(asked(isHeavy)).toBe(1)
+      expect(fresh.posts).toEqual(expandPosts(now))
+    })
+
+    it('an overlay that never arrives holds the full download back for 2.5 s, not for the 6.5 s of a data request', async () => {
+      const now = nowCompact()
+      const { fetchPublicData } = await loadStorage()
+      localStorage.setItem(CACHE_KEY, JSON.stringify({ ts: Date.now() - 10 * MIN, compact: makeCompact(['1', '2', '3', '4', '5']), meta: BASE, source: 'cached' }))
+      let askedAt = null
+      let heavyAt = null
+      const { fetchSpy } = slowFetch((href) => {
+        const raw = isRaw(href)
+        if (isMeta(href)) return { delay: 50, body: raw ? AHEAD : BASE }
+        if (isRecent(href)) return { delay: 50, body: recentOf(now) }
+        if (isOverlay(href)) { askedAt ??= Date.now(); return { hang: true } }
+        heavyAt ??= Date.now()
+        return { delay: 200, body: now }
+      })
+      vi.stubGlobal('fetch', fetchSpy)
+      const onFresher = vi.fn()
+      await settle(fetchPublicData({ onFresher, staleWhileRevalidate: true }))
+      await vi.advanceTimersByTimeAsync(8000)
+      expect(heavyAt - askedAt).toBeGreaterThanOrEqual(2500)
+      expect(heavyAt - askedAt).toBeLessThan(3000)
+      expect(onFresher.mock.calls.at(-1)[0].posts).toEqual(expandPosts(now))
+    })
+
+    it('the cached archive itself is never changed, whether or not the result is accepted', () => {
+      const cached = makeCompact(['1', '2', '3', '4', '5'])
+      const before = structuredClone(cached)
+      const result = applyVolatileOverlay(cached, overlayOf(nowCompact()))
+      expect(result.posts[1].l).toBe(77)
+      expect(result.avatars).toContain('/img/romeo-new.png')
+      expect(cached).toEqual(before)
+    })
+
+    it('an edited old post is not something the overlay can fix: full download', async () => {
+      const now = nowCompact()
+      now.posts[0].x = 'edited'
+      const { fresh, asked } = await revalidate({ overlay: overlayOf(now), recent: recentOf(now), compact: now })
+      expect(asked(isHeavy)).toBe(1)
+      expect(fresh.posts[0].text).toBe('edited')
+    })
+
+    it('is not asked for when the old posts are unchanged, or when the small file is refused for another reason', async () => {
+      const same = makeCompact(['1', '2', '3', '4', '5'])
+      const ok = await revalidate({ overlay: overlayOf(same), recent: recentOf(same) })
+      expect([ok.asked(isOverlay), ok.asked(isHeavy)]).toEqual([0, 0])
+
+      localStorage.clear()
+      const now = nowCompact()
+      const otherCount = await revalidate({ overlay: overlayOf(now), recent: { ...recentOf(now), totalPosts: 8 } })
+      expect([otherCount.asked(isOverlay), otherCount.asked(isHeavy)]).toEqual([0, 1])
+    })
   })
 
   it('SWR: no-change leaves onFresher uncalled; heartbeat-only delivers heartbeat; offline returns stale cache without unhandled rejection', async () => {
