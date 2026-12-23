@@ -28,6 +28,7 @@ import * as cheerio from 'cheerio'
 import { computeMarathonDay, extractMarathonDay } from './lib/marathon-integrity.mjs'
 import { ROMEO_AUTHOR_RE } from './lib/romeo-identity.mjs'
 import { isSafeEmbedUrl } from './lib/embed-url.mjs'
+import { loadPostHtml } from './lib/load-post-html.mjs'
 import { isPersistentApiError, isPostSpecificApiError, persistentApiWarning, validateBrExtraction } from './lib/br-extraction.mjs'
 import { planPrune, pruneLimit } from './lib/prune.mjs'
 import { needsTranslation, translatePost } from './lib/translation.mjs'
@@ -127,8 +128,9 @@ function idList(ids, max = 100) {
 function htmlToText($el, $) {
   let html = $.html($el)
   html = html.replace(/<br\s*\/?>/gi, '\n')
-  html = html.replace(/<\/(p|div)>/gi, '\n\n')
-  const $clone = cheerio.load(html)
+  // The closing tag stays: without it every <div> would nest in the one before.
+  html = html.replace(/<\/(p|div)>/gi, '\n\n$&')
+  const $clone = loadPostHtml(html)
   // Replace media figures (video iframes etc) with a [VIDEO] marker so the
   // post body doesn't end up empty when its only content is an embed.
   $clone('figure.media, figure').each(function () {

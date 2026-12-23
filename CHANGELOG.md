@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.14.38 — 2026-12-23
+
+- Scraper: a post with markup nested thousands of levels deep no longer stops the run (the limit named in 1.14.37). In the text of a post, markup deeper than 200 levels is reduced to plain text, with a warning in the run log; the post and its neighbours are stored as usual. Posts on the saved pages reach 10 levels, so ordinary posts are untouched: 187 posts from 10 saved pages and all 10,047 stored posts turned back into HTML parse the same as before.
+- Scraper: a post made of thousands of `<div>` lines no longer stops the run either. The scraper removed the closing tags before reading the text, so lines that stood side by side ended up inside one another.
+- The library behind the first item, domutils 3, has a fixed version 4, but cheerio 1.2.0 (the latest) does not work with it. The update comes with a cheerio release that does.
+
 ## 1.14.37 — 2026-12-23
 
 - Scraper: text typed inside a quote is stored exactly as written. The scraper decoded the quote and then parsed it as HTML a second time, so tags typed as text (`<b>`, `<div>`) were dropped from the stored quote, and a quote with a few thousand of them would stop every scraper run that read the post (found by a test, not on the forum). The quote is now inserted as plain text. A post that lost such text gets it back the next time the scraper reads its page.
