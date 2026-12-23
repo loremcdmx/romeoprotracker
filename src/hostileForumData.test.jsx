@@ -116,3 +116,19 @@ describe('embedded videos (FD-8 / DL-3 / DL-7)', () => {
     expect(cardOf('Other')).toBeTruthy()
   })
 })
+
+// The scraper stores tags typed inside a quote as text (scripts/scrape.mjs), so
+// the feed must show them as text too.
+describe('tags typed inside a quote', () => {
+  it('are shown as text and create no elements', async () => {
+    const hostile = '<img src=x onerror="window.__pwned=1"><script>window.__pwned=1</script>'
+    fetchPublicData.mockResolvedValue(dataWith([
+      post({}),
+      post({ id: '2', author: 'Other', text: `[QUOTE]Ann|1 мая, 10:00\n${hostile}[/QUOTE]reply` }),
+    ]))
+    render(<App />)
+    await waitFor(() => expect(cardOf('Other')?.textContent).toContain(hostile))
+    expect(cardOf('Other').querySelector('script, img[src="x"], [onerror]')).toBeNull()
+    expect(window.__pwned).toBeUndefined()
+  })
+})

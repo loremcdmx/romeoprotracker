@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.14.37 — 2026-12-23
+
+- Scraper: text typed inside a quote is stored exactly as written. The scraper decoded the quote and then parsed it as HTML a second time, so tags typed as text (`<b>`, `<div>`) were dropped from the stored quote, and a quote with a few thousand of them would stop every scraper run that read the post (found by a test, not on the forum). The quote is now inserted as plain text. A post that lost such text gets it back the next time the scraper reads its page.
+- Dependencies: the scraper's HTML parser is updated past what cheerio 1.2.0 (the latest version) asks for, with npm `overrides`: parse5 7.3.0 to 8.1.1 and css-what 6.2.2 to 8.1.0. This covers CVE-2026-133245, CVE-2026-141399, CVE-2026-141400 and CVE-2026-141401. None of the four can be triggered by a forum post (the page is decoded as UTF-8, which cannot carry the characters the first one needs, and the selectors are written in the code), but parse5 8.1.1 also fixes slow parsing and a crash on deeply nested HTML. Parsed posts are the same: 187 posts from 10 saved forum pages and all 10,047 stored posts turned back into HTML. The overrides can go once cheerio itself requires these versions.
+- Known limit: real markup nested thousands of levels deep can still stop a run. The deepest post on the saved pages has 7 levels.
+
 ## 1.14.36 — 2026-12-22
 
 - Marathon chart: the tooltip works with a mouse in a narrow window. At 720 px and below the chart switched to touch interaction by width alone, so in a half-screen desktop window or at 200 % zoom the "Sessions" view had no tooltip by hover, click or hold (the "Months" view did). The layout still follows the width; hover or long-press now follows the pointer. Phones keep the long-press sheet.

@@ -1,7 +1,7 @@
 {
   "name": "romeoprotracker",
   "private": true,
-  "version": "1.14.36",
+  "version": "1.14.37",
   "type": "module",
   "engines": {
     "node": ">=20.19.0"
@@ -37,5 +37,9 @@
     "jsdom": "^29.0.2",
     "vite": "~8.1.7",
     "vitest": "^4.1.11"
+  },
+  "overrides": {
+    "parse5": "^8.1.1",
+    "css-what": "^8.1.0"
   }
 }

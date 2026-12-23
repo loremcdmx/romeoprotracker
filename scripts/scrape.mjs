@@ -146,7 +146,12 @@ function htmlToText($el, $) {
     const dateRaw = citeNode.find('.em-cite, span').first().text().trim()
     citeNode.remove()
     const body = bq.text().trim()
-    bq.replaceWith(`[QUOTE]${author}|${dateRaw}\n${body}[/QUOTE]`)
+    // Insert the quote as a TEXT node. replaceWith(string) parses the string as
+    // HTML again, and this text is already decoded: "<b>" typed inside a quote
+    // became markup and was lost from the stored text, and a few thousand of
+    // them overflowed the stack and failed the run.
+    bq.text(`[QUOTE]${author}|${dateRaw}\n${body}[/QUOTE]`)
+    bq.replaceWith(bq.contents())
   }
   return $clone.root().text().replace(/\n{3,}/g, '\n\n').trim()
 }
