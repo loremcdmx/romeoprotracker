@@ -5,7 +5,7 @@
   "day": 238,
   "status": "active",
   "lastUpdated": "2026-12-24T03:48:54.873Z",
-  "totalPosts": 10057,
+  "totalPosts": 10058,
   "scrapedPages": 0,
   "chronicle": [],
   "authorName": "Romeopro",
@@ -6493,8 +6493,8 @@
     }
   ],
   "totalTournaments": 50992,
-  "lastScrapeRun": "2026-12-24T06:23:43.636Z",
-  "postsChangedAt": "2026-12-24T06:23:43.684Z",
-  "postsHash": "d5ba497d33901ca1717ad3f5251fea3426c0b90d",
+  "lastScrapeRun": "2026-12-24T06:37:10.829Z",
+  "postsChangedAt": "2026-12-24T06:37:10.863Z",
+  "postsHash": "1e6d9452980fa26faa42fe1bab6a6e872d6ce7d9",
   "recentCount": 250
 }
