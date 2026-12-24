@@ -191307,7 +191307,7 @@
     "date": "22 декабря, 04:40",
     "timestamp": 1797914440,
     "text": "Day 237:",
-    "likes": 44,
+    "likes": 45,
     "images": [
       "https://static-forum.gipsyteam.ru/monthly_12_2026/post-6195-179791441790af_thumb.webp"
     ],
@@ -191404,5 +191404,25 @@
     "brAfter": null,
     "sessionResult": null,
     "url": "https://forum.gipsyteam.ru/index.php?viewtopic=181676&view=findpost&p=8347361"
+  },
+  {
+    "id": "8347770",
+    "author": "pokerpain",
+    "avatar": "https://www.gipsyteam.ru/upload/Avatar/default/1/7/6/2/176275.webp",
+    "rating": 1619,
+    "msgCount": 206,
+    "regData": "2 года на сайте",
+    "date": "24 декабря, 02:13",
+    "timestamp": 1798074809,
+    "text": "",
+    "likes": 0,
+    "images": [
+      "https://static-forum.gipsyteam.ru/monthly_12_2026/post-187091-1798074807dfdf_thumb.webp"
+    ],
+    "videos": [],
+    "brBefore": null,
+    "brAfter": null,
+    "sessionResult": null,
+    "url": "https://forum.gipsyteam.ru/index.php?viewtopic=181676&view=findpost&p=8347770"
   }
 ]
