@@ -191415,7 +191415,7 @@
     "date": "24 декабря, 02:13",
     "timestamp": 1798074809,
     "text": "",
-    "likes": 11,
+    "likes": 12,
     "images": [
       "https://static-forum.gipsyteam.ru/monthly_12_2026/post-187091-1798074807dfdf_thumb.webp"
     ],
@@ -191532,5 +191532,23 @@
     "brAfter": null,
     "sessionResult": null,
     "url": "https://forum.gipsyteam.ru/index.php?viewtopic=181676&view=findpost&p=8347830"
+  },
+  {
+    "id": "8347832",
+    "author": "KIDLE0",
+    "avatar": "https://www.gipsyteam.ru/upload/Avatar/default/1/7/6/1/176189.webp",
+    "rating": 461,
+    "msgCount": 534,
+    "regData": "15 лет на сайте",
+    "date": "24 декабря, 06:47",
+    "timestamp": 1798091267,
+    "text": "NuBex, ты по аккуратнее со своими выражениями, наличности не переходи.",
+    "likes": 0,
+    "images": [],
+    "videos": [],
+    "brBefore": null,
+    "brAfter": null,
+    "sessionResult": null,
+    "url": "https://forum.gipsyteam.ru/index.php?viewtopic=181676&view=findpost&p=8347832"
   }
 ]
