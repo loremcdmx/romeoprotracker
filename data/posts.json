@@ -191415,7 +191415,7 @@
     "date": "24 декабря, 02:13",
     "timestamp": 1798074809,
     "text": "",
-    "likes": 12,
+    "likes": 13,
     "images": [
       "https://static-forum.gipsyteam.ru/monthly_12_2026/post-187091-1798074807dfdf_thumb.webp"
     ],
@@ -191524,7 +191524,7 @@
     "regData": "15 лет на сайте",
     "date": "24 декабря, 06:43",
     "timestamp": 1798090992,
-    "text": "NuBex,  Воздуха в зеркале увидишь. Месяц собирал инфу , что бы  одном посте хуйню написать. Уймсись Дядь. В натуре не до твоих доставок.",
+    "text": "NuBex,  Воздуха в зеркале увидишь. Месяц собирал инфу , что бы  одном посте хуйню написать. Уймись Дядь. В натуре не до твоих доставок.",
     "likes": 0,
     "images": [],
     "videos": [],
@@ -191550,5 +191550,41 @@
     "brAfter": null,
     "sessionResult": null,
     "url": "https://forum.gipsyteam.ru/index.php?viewtopic=181676&view=findpost&p=8347832"
+  },
+  {
+    "id": "8347833",
+    "author": "NuBex",
+    "avatar": "https://forum.gipsyteam.com/img/imguser.png",
+    "rating": -199,
+    "msgCount": 140,
+    "regData": "3 года на сайте",
+    "date": "24 декабря, 06:53",
+    "timestamp": 1798091596,
+    "text": "KIDLE0, могу переводом.",
+    "likes": 0,
+    "images": [],
+    "videos": [],
+    "brBefore": null,
+    "brAfter": null,
+    "sessionResult": null,
+    "url": "https://forum.gipsyteam.ru/index.php?viewtopic=181676&view=findpost&p=8347833"
+  },
+  {
+    "id": "8347834",
+    "author": "NuBex",
+    "avatar": "https://forum.gipsyteam.com/img/imguser.png",
+    "rating": -199,
+    "msgCount": 140,
+    "regData": "3 года на сайте",
+    "date": "24 декабря, 06:54",
+    "timestamp": 1798091651,
+    "text": "tyabs, это бесконечный круг, осталось только на экшен камеру снять как я работаю. Короче вы слиты, я изначально вас месить всех не хотел",
+    "likes": 0,
+    "images": [],
+    "videos": [],
+    "brBefore": null,
+    "brAfter": null,
+    "sessionResult": null,
+    "url": "https://forum.gipsyteam.ru/index.php?viewtopic=181676&view=findpost&p=8347834"
   }
 ]
