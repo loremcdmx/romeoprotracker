@@ -191726,7 +191726,7 @@
     "date": "24 декабря, 17:41",
     "timestamp": 1798130506,
     "text": "[QUOTE]NuBex|NuBex @ 24.12.26\nЕсли следующей просьбой будет скинуть 1 день из работы в курьерке или номер телефона проктолога кидлео - я откажусь, я слит и тд.[/QUOTE]Следующей просьбой будет съебать из темы перенести свой спор в другое место.\n\n \n\nВас, в большинстве своем, минусуют не из-за того, что верят или не верят в мега заработки курьером, а из-за того, что вас стало тут слишком дохуя.",
-    "likes": 16,
+    "likes": 17,
     "images": [],
     "videos": [],
     "brBefore": null,
@@ -191837,7 +191837,7 @@
     "date": "24 декабря, 19:54",
     "timestamp": 1798138462,
     "text": "Какими только способами люди не набивали репутацию на покерном форуме. Но чтобы человек предлагал обучить покеристов курьерскому делу - такого я не припомню.\n\nА в целом, посты NuBex являются хорошим примером того, как бытие определяет сознание.",
-    "likes": 32,
+    "likes": 33,
     "images": [],
     "videos": [],
     "brBefore": null,
@@ -191900,5 +191900,41 @@
     "brAfter": null,
     "sessionResult": null,
     "url": "https://forum.gipsyteam.ru/index.php?viewtopic=181676&view=findpost&p=8348334"
+  },
+  {
+    "id": "8348338",
+    "author": "Romeopro",
+    "avatar": "https://www.gipsyteam.ru/upload/Avatar/default/2/6/6/26670.jpg",
+    "rating": 25908,
+    "msgCount": 4313,
+    "regData": "16 лет на сайте",
+    "date": "25 декабря, 14:43",
+    "timestamp": 1798206195,
+    "text": "Day 239:",
+    "likes": 1,
+    "images": [
+      "https://static-forum.gipsyteam.ru/monthly_12_2026/post-6195-1798206189b283_thumb.webp"
+    ],
+    "videos": [],
+    "brBefore": 638170,
+    "brAfter": 636303,
+    "sessionResult": -1867,
+    "url": "https://forum.gipsyteam.ru/index.php?viewtopic=181676&view=findpost&p=8348338",
+    "rooms": {
+      "before": {
+        "gg": 636733,
+        "ps": 1188,
+        "king": 232,
+        "coin": 17,
+        "lux": 0
+      },
+      "after": {
+        "gg": 634866,
+        "ps": 1188,
+        "king": 232,
+        "coin": 17,
+        "lux": 0
+      }
+    }
   }
 ]
