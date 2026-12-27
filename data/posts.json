@@ -192116,5 +192116,41 @@
     "brAfter": null,
     "sessionResult": null,
     "url": "https://forum.gipsyteam.ru/index.php?viewtopic=181676&view=findpost&p=8348920"
+  },
+  {
+    "id": "8349055",
+    "author": "Romeopro",
+    "avatar": "https://www.gipsyteam.ru/upload/Avatar/default/2/6/6/26670.jpg",
+    "rating": 25908,
+    "msgCount": 4315,
+    "regData": "16 лет на сайте",
+    "date": "27 декабря, 05:11",
+    "timestamp": 1798344693,
+    "text": "Day 241:",
+    "likes": 0,
+    "images": [
+      "https://static-forum.gipsyteam.ru/monthly_12_2026/post-6195-17983446657a3f_thumb.webp"
+    ],
+    "videos": [],
+    "brBefore": 639552,
+    "brAfter": 639995,
+    "sessionResult": 443,
+    "url": "https://forum.gipsyteam.ru/index.php?viewtopic=181676&view=findpost&p=8349055",
+    "rooms": {
+      "before": {
+        "gg": 638115,
+        "ps": 1188,
+        "king": 232,
+        "coin": 17,
+        "lux": 0
+      },
+      "after": {
+        "gg": 638558,
+        "ps": 1188,
+        "king": 232,
+        "coin": 17,
+        "lux": 0
+      }
+    }
   }
 ]
