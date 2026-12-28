@@ -192199,7 +192199,7 @@
     "date": "28 декабря, 03:59",
     "timestamp": 1798426750,
     "text": "Day 242:",
-    "likes": 22,
+    "likes": 24,
     "images": [
       "https://static-forum.gipsyteam.ru/monthly_12_2026/post-6195-17984267434306_thumb.webp"
     ],
@@ -192224,5 +192224,23 @@
         "lux": 0
       }
     }
+  },
+  {
+    "id": "8349458",
+    "author": "Kazimir17",
+    "avatar": "https://forum.gipsyteam.com/img/imguser.png",
+    "rating": 4690,
+    "msgCount": 3315,
+    "regData": "15 лет на сайте",
+    "date": "28 декабря, 07:36",
+    "timestamp": 1798439788,
+    "text": "Подняться до 700 в этом году поможет только Дед Мороз ))",
+    "likes": 0,
+    "images": [],
+    "videos": [],
+    "brBefore": null,
+    "brAfter": null,
+    "sessionResult": null,
+    "url": "https://forum.gipsyteam.ru/index.php?viewtopic=181676&view=findpost&p=8349458"
   }
 ]
