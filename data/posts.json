@@ -192199,7 +192199,7 @@
     "date": "28 декабря, 03:59",
     "timestamp": 1798426750,
     "text": "Day 242:",
-    "likes": 31,
+    "likes": 32,
     "images": [
       "https://static-forum.gipsyteam.ru/monthly_12_2026/post-6195-17984267434306_thumb.webp"
     ],
@@ -192253,7 +192253,7 @@
     "date": "28 декабря, 08:49",
     "timestamp": 1798444184,
     "text": "Kazimir17, в этом году еще три месяца игры",
-    "likes": 1,
+    "likes": 2,
     "images": [],
     "videos": [],
     "brBefore": null,
@@ -192278,5 +192278,23 @@
     "brAfter": null,
     "sessionResult": null,
     "url": "https://forum.gipsyteam.ru/index.php?viewtopic=181676&view=findpost&p=8349559"
+  },
+  {
+    "id": "8349562",
+    "author": "lolmode",
+    "avatar": "https://forum.gipsyteam.com/img/imguser.png",
+    "rating": 1648,
+    "msgCount": 477,
+    "regData": "9 лет на сайте",
+    "date": "28 декабря, 10:35",
+    "timestamp": 1798450543,
+    "text": "Курьер это для души.  Так-то я таксую.",
+    "likes": 0,
+    "images": [],
+    "videos": [],
+    "brBefore": null,
+    "brAfter": null,
+    "sessionResult": null,
+    "url": "https://forum.gipsyteam.ru/index.php?viewtopic=181676&view=findpost&p=8349562"
   }
 ]
