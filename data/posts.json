@@ -192199,7 +192199,7 @@
     "date": "28 декабря, 03:59",
     "timestamp": 1798426750,
     "text": "Day 242:",
-    "likes": 81,
+    "likes": 82,
     "images": [
       "https://static-forum.gipsyteam.ru/monthly_12_2026/post-6195-17984267434306_thumb.webp"
     ],
@@ -192253,7 +192253,7 @@
     "date": "28 декабря, 08:49",
     "timestamp": 1798444184,
     "text": "Kazimir17, в этом году еще три месяца игры",
-    "likes": 17,
+    "likes": 18,
     "images": [],
     "videos": [],
     "brBefore": null,
@@ -192417,7 +192417,7 @@
     "date": "29 декабря, 05:02",
     "timestamp": 1798516964,
     "text": "Day 243:",
-    "likes": 19,
+    "likes": 20,
     "images": [
       "https://static-forum.gipsyteam.ru/monthly_12_2026/post-6195-17985169441ee0_thumb.webp"
     ],
@@ -192586,5 +192586,23 @@
     "brAfter": null,
     "sessionResult": null,
     "url": "https://forum.gipsyteam.ru/index.php?viewtopic=181676&view=findpost&p=8350088"
+  },
+  {
+    "id": "8350092",
+    "author": "fedornick",
+    "avatar": "https://www.gipsyteam.ru/upload/Avatar/default/8/6/1/86121.jpg",
+    "rating": 1635,
+    "msgCount": 441,
+    "regData": "12 лет на сайте",
+    "date": "29 декабря, 16:29",
+    "timestamp": 1798558177,
+    "text": "ИИ осталось 2 года",
+    "likes": 0,
+    "images": [],
+    "videos": [],
+    "brBefore": null,
+    "brAfter": null,
+    "sessionResult": null,
+    "url": "https://forum.gipsyteam.ru/index.php?viewtopic=181676&view=findpost&p=8350092"
   }
 ]
