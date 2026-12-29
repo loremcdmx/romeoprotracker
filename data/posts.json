@@ -192109,7 +192109,7 @@
     "date": "26 декабря, 20:01",
     "timestamp": 1798315319,
     "text": "Kravsunov, ты выебуешься тем, что не выебуешься, так что выходит где-то точно выебуешься",
-    "likes": 10,
+    "likes": 11,
     "images": [],
     "videos": [],
     "brBefore": null,
@@ -192163,7 +192163,7 @@
     "date": "27 декабря, 16:54",
     "timestamp": 1798390491,
     "text": "Я тоже когда-то курьером работал :-). Сложно было. По-моему мне давали сумку, и в ней было что-то типа рекламных буклетов, и их нужно было по заданным адресам разбросать по почтовым ящикам.\n\n \n\nОх сумка и тяжёлая была :-(. Я потом часть этих буклетов в мусорку выкинул по дороге. Проработал я там день или два. Через весь город тащить такую сумку🤥.\n\n \n\nЯ понимаю что интересно читать про мою работу курьера, ну а что поделаешь - не все тут голубых кровей.",
-    "likes": 9,
+    "likes": 10,
     "images": [],
     "videos": [],
     "brBefore": null,
@@ -192181,7 +192181,7 @@
     "date": "27 декабря, 22:02",
     "timestamp": 1798408965,
     "text": "[QUOTE]chup|chup @ 26.12.26\nКурьеры сейчас новая элита. Разбираются во всех вопросах, особенно в политике хорошо шарят[/QUOTE]Не соглашусь. В политике покеристы лучше всех шарят. В прочем, как и в любом другом вопросе.",
-    "likes": 22,
+    "likes": 23,
     "images": [],
     "videos": [],
     "brBefore": null,
@@ -192253,7 +192253,7 @@
     "date": "28 декабря, 08:49",
     "timestamp": 1798444184,
     "text": "Kazimir17, в этом году еще три месяца игры",
-    "likes": 14,
+    "likes": 15,
     "images": [],
     "videos": [],
     "brBefore": null,
@@ -192289,7 +192289,7 @@
     "date": "28 декабря, 10:35",
     "timestamp": 1798450543,
     "text": "Курьер это для души.  Так-то я таксую.",
-    "likes": 27,
+    "likes": 29,
     "images": [],
     "videos": [],
     "brBefore": null,
@@ -192406,5 +192406,59 @@
     "brAfter": null,
     "sessionResult": null,
     "url": "https://forum.gipsyteam.ru/index.php?viewtopic=181676&view=findpost&p=8349835"
+  },
+  {
+    "id": "8349900",
+    "author": "Romeopro",
+    "avatar": "https://www.gipsyteam.ru/upload/Avatar/default/2/6/6/26670.jpg",
+    "rating": 25908,
+    "msgCount": 4317,
+    "regData": "16 лет на сайте",
+    "date": "29 декабря, 05:02",
+    "timestamp": 1798516964,
+    "text": "Day 243:",
+    "likes": 1,
+    "images": [
+      "https://static-forum.gipsyteam.ru/monthly_12_2026/post-6195-17985169441ee0_thumb.webp"
+    ],
+    "videos": [],
+    "brBefore": 651586,
+    "brAfter": 636853,
+    "sessionResult": -14733,
+    "url": "https://forum.gipsyteam.ru/index.php?viewtopic=181676&view=findpost&p=8349900",
+    "rooms": {
+      "before": {
+        "gg": 650149,
+        "ps": 1188,
+        "king": 232,
+        "coin": 17,
+        "lux": 0
+      },
+      "after": {
+        "gg": 635416,
+        "ps": 1188,
+        "king": 232,
+        "coin": 17,
+        "lux": 0
+      }
+    }
+  },
+  {
+    "id": "8349902",
+    "author": "nepi",
+    "avatar": "https://forum.gipsyteam.com/img/imguser.png",
+    "rating": 10,
+    "msgCount": 17,
+    "regData": "6 лет на сайте",
+    "date": "29 декабря, 05:17",
+    "timestamp": 1798517846,
+    "text": "Блэт, шо то тема затухать начала( подкиньте дров кто нибудь. Ребзя!?)) Только таких которые будут гореть, а не вонять 🤗🤔",
+    "likes": 0,
+    "images": [],
+    "videos": [],
+    "brBefore": null,
+    "brAfter": null,
+    "sessionResult": null,
+    "url": "https://forum.gipsyteam.ru/index.php?viewtopic=181676&view=findpost&p=8349902"
   }
 ]
