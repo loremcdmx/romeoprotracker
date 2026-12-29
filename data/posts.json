@@ -192199,7 +192199,7 @@
     "date": "28 декабря, 03:59",
     "timestamp": 1798426750,
     "text": "Day 242:",
-    "likes": 76,
+    "likes": 77,
     "images": [
       "https://static-forum.gipsyteam.ru/monthly_12_2026/post-6195-17984267434306_thumb.webp"
     ],
@@ -192289,7 +192289,7 @@
     "date": "28 декабря, 10:35",
     "timestamp": 1798450543,
     "text": "Курьер это для души.  Так-то я таксую.",
-    "likes": 34,
+    "likes": 35,
     "images": [],
     "videos": [],
     "brBefore": null,
@@ -192496,5 +192496,23 @@
     "brAfter": null,
     "sessionResult": null,
     "url": "https://forum.gipsyteam.ru/index.php?viewtopic=181676&view=findpost&p=8349953"
+  },
+  {
+    "id": "8349989",
+    "author": "k7scooter",
+    "avatar": "https://www.gipsyteam.ru/upload/Avatar/default/1/5/5/0/155087.jpg",
+    "rating": 17270,
+    "msgCount": 1666,
+    "regData": "12 лет на сайте",
+    "date": "29 декабря, 11:24",
+    "timestamp": 1798539880,
+    "text": "Пузырь победит.",
+    "likes": 0,
+    "images": [],
+    "videos": [],
+    "brBefore": null,
+    "brAfter": null,
+    "sessionResult": null,
+    "url": "https://forum.gipsyteam.ru/index.php?viewtopic=181676&view=findpost&p=8349989"
   }
 ]
