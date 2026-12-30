@@ -192651,7 +192651,7 @@
     "date": "29 декабря, 18:37",
     "timestamp": 1798565831,
     "text": "[QUOTE]777sani|777sani @ 29.12.26\nWitezslav, как думаешь, ТС напишет нам новогодний пост? :)[/QUOTE]Если будет играть накануне, то на Новый год скинет нам новогоднюю табличку",
-    "likes": 3,
+    "likes": 4,
     "images": [],
     "videos": [],
     "brBefore": null,
@@ -192805,5 +192805,41 @@
     "brAfter": null,
     "sessionResult": null,
     "url": "https://forum.gipsyteam.ru/index.php?viewtopic=181676&view=findpost&p=8350290"
+  },
+  {
+    "id": "8350310",
+    "author": "Romeopro",
+    "avatar": "https://www.gipsyteam.ru/upload/Avatar/default/2/6/6/26670.jpg",
+    "rating": 25908,
+    "msgCount": 4318,
+    "regData": "16 лет на сайте",
+    "date": "30 декабря, 04:32",
+    "timestamp": 1798601554,
+    "text": "Day 244:",
+    "likes": 0,
+    "images": [
+      "https://static-forum.gipsyteam.ru/monthly_12_2026/post-6195-1798601549c6f9_thumb.webp"
+    ],
+    "videos": [],
+    "brBefore": 636853,
+    "brAfter": 644682,
+    "sessionResult": 7829,
+    "url": "https://forum.gipsyteam.ru/index.php?viewtopic=181676&view=findpost&p=8350310",
+    "rooms": {
+      "before": {
+        "gg": 635416,
+        "ps": 1188,
+        "king": 232,
+        "coin": 17,
+        "lux": 0
+      },
+      "after": {
+        "gg": 643245,
+        "ps": 1188,
+        "king": 232,
+        "coin": 17,
+        "lux": 0
+      }
+    }
   }
 ]
