@@ -192816,7 +192816,7 @@
     "date": "30 декабря, 04:32",
     "timestamp": 1798601554,
     "text": "Day 244:",
-    "likes": 37,
+    "likes": 38,
     "images": [
       "https://static-forum.gipsyteam.ru/monthly_12_2026/post-6195-1798601549c6f9_thumb.webp"
     ],
@@ -192877,5 +192877,23 @@
     "brAfter": null,
     "sessionResult": null,
     "url": "https://forum.gipsyteam.ru/index.php?viewtopic=181676&view=findpost&p=8350489"
+  },
+  {
+    "id": "8350492",
+    "author": "Luchik",
+    "avatar": "https://www.gipsyteam.ru/upload/Avatar/default/1/6/7/4/167441.webp",
+    "rating": 3796,
+    "msgCount": 746,
+    "regData": "3 года на сайте",
+    "date": "30 декабря, 13:33",
+    "timestamp": 1798633995,
+    "text": "Интересно! А на Новый Год он тоже играть будет?",
+    "likes": 0,
+    "images": [],
+    "videos": [],
+    "brBefore": null,
+    "brAfter": null,
+    "sessionResult": null,
+    "url": "https://forum.gipsyteam.ru/index.php?viewtopic=181676&view=findpost&p=8350492"
   }
 ]
