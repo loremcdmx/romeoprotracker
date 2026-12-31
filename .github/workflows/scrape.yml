@@ -38,6 +38,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '^22.24.0'
+          # Pull newest 22.x security patch instead of stale runner toolcache.
+          check-latest: true
           cache: npm
 
       - name: Install dependencies
